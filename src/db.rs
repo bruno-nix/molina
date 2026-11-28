@@ -78,6 +78,7 @@ pub fn create_tables(conn: &Connection) -> Result<()> {
             brief      TEXT NOT NULL,      -- what you must build
             required   TEXT NOT NULL,      -- words that must appear in your code
             run_cmd    TEXT NOT NULL,      -- command Molina runs to test it
+            expect     TEXT NOT NULL DEFAULT '', -- text your program must print
             created_at TEXT NOT NULL DEFAULT (datetime('now'))
         );
 
