@@ -9,6 +9,7 @@ mod inbox;
 mod progress;
 mod proofs;
 mod sessions;
+mod reviewer;
 mod settings;
 mod sources;
 mod window;
