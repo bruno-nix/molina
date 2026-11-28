@@ -105,6 +105,39 @@ pub fn streak(days_newest_first: &[String], today: &str) -> u32 {
     count
 }
 
+/// Minutes studied on each of the last `days` days (oldest first, zeros included).
+/// Returns pairs like ("2026-11-28", 45).
+pub fn minutes_per_day(conn: &Connection, days: i64) -> Result<Vec<(String, i64)>> {
+    // The WITH RECURSIVE part makes one row per day, so empty days show as 0.
+    let mut stmt = conn.prepare(
+        "WITH RECURSIVE d(day) AS (
+             SELECT date('now', 'localtime', ?1)
+             UNION ALL
+             SELECT date(day, '+1 day') FROM d WHERE day < date('now', 'localtime')
+         )
+         SELECT d.day,
+                COALESCE((SELECT SUM(strftime('%s', s.ended) - strftime('%s', s.started))
+                          FROM sessions s
+                          WHERE s.ended IS NOT NULL AND date(s.started, 'localtime') = d.day), 0) / 60
+         FROM d ORDER BY d.day",
+    )?;
+    let offset = format!("-{} days", days - 1);
+    let rows = stmt.query_map([offset], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    rows.collect()
+}
+
+/// Total minutes per source, biggest first.
+pub fn minutes_per_source(conn: &Connection) -> Result<Vec<(String, i64)>> {
+    let mut stmt = conn.prepare(
+        "SELECT src.title,
+                COALESCE(SUM(strftime('%s', s.ended) - strftime('%s', s.started)), 0) / 60 AS minutes
+         FROM sources src LEFT JOIN sessions s ON s.source_id = src.id AND s.ended IS NOT NULL
+         GROUP BY src.id ORDER BY minutes DESC, src.title",
+    )?;
+    let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    rows.collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -147,5 +180,21 @@ mod tests {
         // Local time may differ from UTC, so just check it never panics.
         assert!(minutes_today(&conn).unwrap() >= 0);
         assert_eq!(study_days(&conn).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn chart_data_has_one_row_per_day() {
+        let conn = Connection::open_in_memory().unwrap();
+        crate::db::create_tables(&conn).unwrap();
+        let id = crate::sources::add(&conn, "B", "B", None).unwrap();
+        let day = today(&conn).unwrap();
+        add_finished(&conn, id, &format!("{day} 12:00:00"), &format!("{day} 12:30:00")).unwrap();
+
+        let data = minutes_per_day(&conn, 14).unwrap();
+        assert_eq!(data.len(), 14);
+        assert_eq!(data.last().unwrap().0, day);
+
+        let per_source = minutes_per_source(&conn).unwrap();
+        assert_eq!(per_source[0].0, "B");
     }
 }
