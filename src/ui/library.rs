@@ -16,6 +16,7 @@ pub fn build(hub: &Rc<Hub>, window: &adw::ApplicationWindow) -> gtk::Widget {
     let list = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::None)
         .css_classes(vec!["boxed-list"])
+        .valign(gtk::Align::Start)
         .build();
 
     // Keep the list a comfortable width on big screens.
