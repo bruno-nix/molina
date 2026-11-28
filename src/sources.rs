@@ -60,6 +60,20 @@ pub fn list(conn: &Connection) -> Result<Vec<Source>> {
     rows.collect()
 }
 
+/// The source you studied most recently (or added most recently).
+/// Practice projects are made from this source.
+pub fn most_recent(conn: &Connection) -> Result<Option<i64>> {
+    use rusqlite::OptionalExtension;
+    let studied: Option<i64> = conn
+        .query_row("SELECT source_id FROM sessions ORDER BY id DESC LIMIT 1", [], |r| r.get(0))
+        .optional()?;
+    if studied.is_some() {
+        return Ok(studied);
+    }
+    conn.query_row("SELECT id FROM sources ORDER BY id DESC LIMIT 1", [], |r| r.get(0))
+        .optional()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
