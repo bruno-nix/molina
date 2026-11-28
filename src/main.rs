@@ -10,6 +10,7 @@ mod pdf;
 mod progress;
 mod proofs;
 mod sessions;
+mod reports;
 mod reviewer;
 mod settings;
 mod sources;
