@@ -6,9 +6,11 @@
 mod db;
 mod progress;
 mod sources;
+mod window;
 
 use libadwaita as adw;
 use adw::prelude::*;
+use std::rc::Rc;
 
 /// A unique name for the app. Linux uses it to tell apps apart.
 const APP_ID: &str = "io.github.brunonix.Molina";
@@ -16,26 +18,15 @@ const APP_ID: &str = "io.github.brunonix.Molina";
 /// Starts Molina.
 fn main() -> adw::glib::ExitCode {
     // Open the database now so problems show up immediately.
-    db::open().expect("could not open the Molina database");
+    // Rc = shared ownership, so the window and its buttons can all use it.
+    let conn = Rc::new(db::open().expect("could not open the Molina database"));
 
     // Create the application object.
     let app = adw::Application::builder().application_id(APP_ID).build();
 
     // "activate" happens when the app starts. We build the window then.
-    app.connect_activate(build_window);
+    app.connect_activate(move |app| window::build(app, conn.clone()));
 
     // Run until the user closes the app.
     app.run()
-}
-
-/// Builds and shows the main window.
-fn build_window(app: &adw::Application) {
-    let window = adw::ApplicationWindow::builder()
-        .application(app)
-        .title("Molina")
-        .default_width(900)
-        .default_height(600)
-        .build();
-
-    window.present();
 }
