@@ -5,6 +5,7 @@
 
 mod assignments;
 mod db;
+mod inbox;
 mod progress;
 mod proofs;
 mod sessions;
