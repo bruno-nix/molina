@@ -12,6 +12,7 @@ mod inbox; // reports from the VS Code extension
 mod pdf; // tiny PDF writer
 mod progress; // where you stopped
 mod proofs; // screenshots and videos
+mod repomap;
 mod reminders;
 mod reports; // Excel and PDF reports
 mod reviewer; // checks your GitHub project

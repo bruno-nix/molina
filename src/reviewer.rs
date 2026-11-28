@@ -22,7 +22,7 @@ pub struct Outcome {
 
 /// Starts a command. Inside Flatpak the sandbox has no git or compilers,
 /// so we ask the host system to run it with `flatpak-spawn --host`.
-fn host_command(program: &str) -> Command {
+pub fn host_command(program: &str) -> Command {
     if std::env::var("FLATPAK_ID").is_ok() {
         let mut cmd = Command::new("flatpak-spawn");
         cmd.args(["--host", program]);
