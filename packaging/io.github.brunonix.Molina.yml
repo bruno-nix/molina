@@ -1,0 +1,47 @@
+# Flatpak manifest for Molina.
+# Build and install locally:
+#   flatpak install flathub org.gnome.Platform//48 org.gnome.Sdk//48 org.freedesktop.Sdk.Extension.rust-stable//24.08
+#   python3 flatpak-cargo-generator.py Cargo.lock -o packaging/cargo-sources.json
+#   flatpak-builder --user --install --force-clean build-dir packaging/io.github.brunonix.Molina.yml
+app-id: io.github.brunonix.Molina
+runtime: org.gnome.Platform
+runtime-version: '48'
+sdk: org.gnome.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: molina
+
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  # Needed so the VS Code extension can drop reports into ~/.local/share/molina/inbox
+  - --filesystem=xdg-data/molina:create
+  # Needed so reviews can use git and your compilers on the host system
+  - --talk-name=org.freedesktop.Flatpak
+  # Needed to pick screenshots/videos and to save reports
+  - --filesystem=xdg-documents
+  - --filesystem=xdg-pictures
+  - --filesystem=xdg-videos
+  - --filesystem=xdg-download
+
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin
+  env:
+    CARGO_HOME: /run/build/molina/cargo
+
+modules:
+  - name: molina
+    buildsystem: simple
+    build-commands:
+      - cargo --offline fetch --manifest-path Cargo.toml --verbose
+      - cargo --offline build --release --verbose
+      - install -Dm755 target/release/molina /app/bin/molina
+      - install -Dm644 data/io.github.brunonix.Molina.desktop /app/share/applications/io.github.brunonix.Molina.desktop
+      - install -Dm644 data/io.github.brunonix.Molina.svg /app/share/icons/hicolor/scalable/apps/io.github.brunonix.Molina.svg
+      - install -Dm644 data/io.github.brunonix.Molina.metainfo.xml /app/share/metainfo/io.github.brunonix.Molina.metainfo.xml
+    sources:
+      - type: dir
+        path: ..
+      - cargo-sources.json
