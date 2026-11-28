@@ -20,6 +20,18 @@ pub struct Outcome {
     pub notes: String,
 }
 
+/// Starts a command. Inside Flatpak the sandbox has no git or compilers,
+/// so we ask the host system to run it with `flatpak-spawn --host`.
+fn host_command(program: &str) -> Command {
+    if std::env::var("FLATPAK_ID").is_ok() {
+        let mut cmd = Command::new("flatpak-spawn");
+        cmd.args(["--host", program]);
+        cmd
+    } else {
+        Command::new(program)
+    }
+}
+
 /// Returns the required words that are missing from your code.
 pub fn missing_words(code: &str, required: &str) -> Vec<String> {
     required
@@ -62,7 +74,7 @@ pub fn review(user: &str, a: &Assignment, flagged_lines: i64) -> Outcome {
 
     // 1. Download the repo. `timeout` stops it if GitHub is slow.
     let url = format!("https://github.com/{user}/{REPO}.git");
-    let clone = Command::new("timeout")
+    let clone = host_command("timeout")
         .args(["60", "git", "clone", "--depth", "1", &url])
         .arg(&tmp)
         .env("GIT_TERMINAL_PROMPT", "0")
@@ -96,7 +108,7 @@ pub fn review(user: &str, a: &Assignment, flagged_lines: i64) -> Outcome {
     }
 
     // 4. Run it.
-    let run = Command::new("timeout")
+    let run = host_command("timeout")
         .args(["60", "sh", "-c", &a.run_cmd])
         .current_dir(&folder)
         .output();
