@@ -107,22 +107,65 @@ fn refresh(hub: &Rc<Hub>, window: &adw::ApplicationWindow, list: &gtk::ListBox, 
     stack.set_visible_child_name(if items.is_empty() { "empty" } else { "list" });
 }
 
+/// Fills the title (if empty) and the location from a chosen file.
+fn use_file(title: &adw::EntryRow, location: &adw::EntryRow, path: &std::path::Path) {
+    location.set_text(&path.to_string_lossy());
+    if title.text().trim().is_empty() {
+        if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
+            title.set_text(&stem.replace(['_', '-'], " "));
+        }
+    }
+}
+
 /// Shows the "add a study source" dialog.
+/// You can: press the folder button, drag a file onto the dialog, or paste a link.
 fn show_add_dialog(window: &adw::ApplicationWindow, hub: &Rc<Hub>) {
     let title = adw::EntryRow::builder().title("Title").build();
-    let location = adw::EntryRow::builder().title("File path or web link").build();
+    let location = adw::EntryRow::builder().title("File or web link").build();
     let language = adw::EntryRow::builder().title("Language (optional)").build();
 
-    let group = adw::PreferencesGroup::new();
+    // Folder button inside the location row: opens the file chooser.
+    let browse = gtk::Button::builder()
+        .icon_name("document-open-symbolic")
+        .tooltip_text("Choose a file")
+        .valign(gtk::Align::Center)
+        .css_classes(vec!["flat"])
+        .build();
+    location.add_suffix(&browse);
+    browse.connect_clicked({
+        let (window, title, location) = (window.clone(), title.clone(), location.clone());
+        move |_| {
+            let chooser = gtk::FileDialog::builder().title("Choose a book or document").build();
+            let (title, location) = (title.clone(), location.clone());
+            chooser.open(Some(&window), gtk::gio::Cancellable::NONE, move |result| {
+                if let Ok(file) = result {
+                    if let Some(path) = file.path() {
+                        use_file(&title, &location, &path);
+                    }
+                }
+            });
+        }
+    });
+
+    let group = adw::PreferencesGroup::builder()
+        .description("Press the folder button, drag a file onto this window, or paste a web link.")
+        .build();
     group.add(&title);
     group.add(&location);
     group.add(&language);
 
+    // Two buttons: a red Cancel and the main Add.
+    let cancel = gtk::Button::builder()
+        .label("Cancel")
+        .css_classes(vec!["destructive-action", "pill"])
+        .build();
     let save = gtk::Button::builder()
         .label("Add")
-        .halign(gtk::Align::Center)
         .css_classes(vec!["suggested-action", "pill"])
         .build();
+    let buttons = gtk::Box::builder().spacing(12).halign(gtk::Align::Center).build();
+    buttons.append(&cancel);
+    buttons.append(&save);
 
     let content = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
@@ -133,23 +176,51 @@ fn show_add_dialog(window: &adw::ApplicationWindow, hub: &Rc<Hub>) {
         .margin_end(18)
         .build();
     content.append(&group);
-    content.append(&save);
+    content.append(&buttons);
+
+    // Dropping a file anywhere on the dialog fills the form.
+    let drop = gtk::DropTarget::new(gtk::gdk::FileList::static_type(), gtk::gdk::DragAction::COPY);
+    drop.connect_drop({
+        let (title, location) = (title.clone(), location.clone());
+        move |_, value, _, _| {
+            if let Ok(list) = value.get::<gtk::gdk::FileList>() {
+                if let Some(path) = list.files().first().and_then(|f| f.path()) {
+                    use_file(&title, &location, &path);
+                    return true;
+                }
+            }
+            false
+        }
+    });
+    content.add_controller(drop);
 
     let dialog = adw::Dialog::builder()
         .title("Add a study source")
-        .content_width(420)
+        .content_width(440)
         .child(&content)
         .build();
+
+    cancel.connect_clicked({
+        let dialog = dialog.clone();
+        move |_| {
+            dialog.close();
+        }
+    });
 
     {
         let (hub, dialog) = (hub.clone(), dialog.clone());
         save.connect_clicked(move |_| {
-            let name = title.text().trim().to_string();
-            // A title is required. Do nothing if it is empty.
+            let place = location.text().trim().to_string();
+            // Use the file name as the title if you left it empty.
+            let name = {
+                let t = title.text().trim().to_string();
+                if t.is_empty() { place.clone() } else { t }
+            };
+            // Something is required: a title or a location.
             if name.is_empty() {
                 return;
             }
-            let place = location.text().trim().to_string();
+            let place = if place.is_empty() { name.clone() } else { place };
             let lang = language.text().trim().to_string();
             let lang = if lang.is_empty() { None } else { Some(lang) };
 
