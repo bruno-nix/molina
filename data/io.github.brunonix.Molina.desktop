@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Molina
+Comment=Track what you study, practice with projects, keep your streak
+Exec=molina
+Icon=io.github.brunonix.Molina
+Terminal=false
+Categories=Education;Development;
+Keywords=study;coding;streak;books;
+StartupNotify=true
