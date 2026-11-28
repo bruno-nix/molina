@@ -58,6 +58,54 @@ pub fn create_tables(conn: &Connection) -> Result<()> {
             started   TEXT NOT NULL,
             ended     TEXT
         );
+
+        -- Screenshots and videos you keep as proof that you studied.
+        CREATE TABLE IF NOT EXISTS proofs (
+            id         INTEGER PRIMARY KEY,
+            source_id  INTEGER NOT NULL REFERENCES sources(id),
+            path       TEXT NOT NULL,      -- where Molina stored the copy
+            note       TEXT,
+            created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+
+        -- Small projects Molina gives you to practice.
+        CREATE TABLE IF NOT EXISTS assignments (
+            id         INTEGER PRIMARY KEY,
+            source_id  INTEGER REFERENCES sources(id),
+            topic      TEXT NOT NULL,      -- used to find weak topics
+            title      TEXT NOT NULL,
+            folder     TEXT NOT NULL,      -- folder name inside your practice repo
+            brief      TEXT NOT NULL,      -- what you must build
+            required   TEXT NOT NULL,      -- words that must appear in your code
+            run_cmd    TEXT NOT NULL,      -- command Molina runs to test it
+            created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+
+        -- The result of each review of an assignment.
+        CREATE TABLE IF NOT EXISTS reviews (
+            id            INTEGER PRIMARY KEY,
+            assignment_id INTEGER NOT NULL REFERENCES assignments(id),
+            passed        INTEGER NOT NULL, -- 1 = passed, 0 = failed
+            notes         TEXT NOT NULL,
+            created_at    TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+
+        -- Code segments reported by the Molina VS Code extension.
+        CREATE TABLE IF NOT EXISTS code_flags (
+            id         INTEGER PRIMARY KEY,
+            workspace  TEXT NOT NULL,
+            path       TEXT NOT NULL,
+            start_line INTEGER NOT NULL,
+            end_line   INTEGER NOT NULL,
+            origin     TEXT NOT NULL,      -- 'typed', 'pasted' or 'suspect'
+            created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+
+        -- Small key/value settings, e.g. your GitHub username.
+        CREATE TABLE IF NOT EXISTS settings (
+            key   TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        );
         ",
     )
 }
@@ -81,6 +129,6 @@ mod tests {
                 |row| row.get(0),
             )
             .unwrap();
-        assert_eq!(count, 3);
+        assert_eq!(count, 8);
     }
 }
