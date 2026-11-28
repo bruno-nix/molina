@@ -3,6 +3,7 @@
 //! When you run the program, Rust begins at `fn main`.
 //! Here we create the app and show one empty window.
 
+mod assignments;
 mod db;
 mod progress;
 mod proofs;
