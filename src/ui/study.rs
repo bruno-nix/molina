@@ -35,6 +35,14 @@ pub fn show(hub: &Rc<Hub>, window: &adw::ApplicationWindow, source: &Source) {
         .halign(gtk::Align::Center)
         .css_classes(vec!["suggested-action", "pill"])
         .build();
+    let cancel = gtk::Button::builder()
+        .label("Cancel")
+        .halign(gtk::Align::Center)
+        .css_classes(vec!["destructive-action", "pill"])
+        .build();
+    let start_row = gtk::Box::builder().spacing(12).halign(gtk::Align::Center).build();
+    start_row.append(&cancel);
+    start_row.append(&start);
     let finish = gtk::Button::builder()
         .label("Finish")
         .halign(gtk::Align::Center)
@@ -63,7 +71,7 @@ pub fn show(hub: &Rc<Hub>, window: &adw::ApplicationWindow, source: &Source) {
     for w in [
         group.upcast_ref::<gtk::Widget>(),
         timer.upcast_ref(),
-        start.upcast_ref(),
+        start_row.upcast_ref(),
         finish.upcast_ref(),
         proof_button.upcast_ref(),
         proof_label.upcast_ref(),
@@ -84,7 +92,7 @@ pub fn show(hub: &Rc<Hub>, window: &adw::ApplicationWindow, source: &Source) {
     // --- Start ---
     {
         let (hub, session, started_at, timer) = (hub.clone(), session.clone(), started_at.clone(), timer.clone());
-        let (start_btn, finish_btn) = (start.clone(), finish.clone());
+        let (start_btn, finish_btn) = (start_row.clone(), finish.clone());
         start.connect_clicked(move |_| {
             if let Ok(id) = sessions::start(&hub.conn, source_id) {
                 session.set(Some(id));
@@ -107,6 +115,14 @@ pub fn show(hub: &Rc<Hub>, window: &adw::ApplicationWindow, source: &Source) {
             }
         });
     }
+
+    // --- Cancel (only before you start) ---
+    cancel.connect_clicked({
+        let dialog = dialog.clone();
+        move |_| {
+            dialog.close();
+        }
+    });
 
     // --- Finish ---
     {
