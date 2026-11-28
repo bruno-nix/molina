@@ -5,6 +5,7 @@
 
 mod db;
 mod progress;
+mod sessions;
 mod sources;
 mod window;
 
