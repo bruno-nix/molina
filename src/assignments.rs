@@ -186,6 +186,16 @@ pub fn record_review(conn: &Connection, assignment_id: i64, passed: bool, notes:
     Ok(())
 }
 
+/// The notes from the latest review of an assignment, if any.
+pub fn last_notes(conn: &Connection, assignment_id: i64) -> Option<String> {
+    conn.query_row(
+        "SELECT notes FROM reviews WHERE assignment_id = ?1 ORDER BY id DESC LIMIT 1",
+        params![assignment_id],
+        |r| r.get(0),
+    )
+    .ok()
+}
+
 /// Topics where you failed reviews: (topic, failures, passes), worst first.
 pub fn weak_topics(conn: &Connection) -> Result<Vec<(String, i64, i64)>> {
     let mut stmt = conn.prepare(

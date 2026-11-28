@@ -1,18 +1,17 @@
-//! window.rs - the main window: your library of study sources.
+//! library.rs - the Library tab: everything you study.
 //!
-//! The window shows either an empty-state message (no sources yet)
-//! or a list of everything you study, with where you stopped.
+//! Shows each source with its language and where you stopped.
+//! "Study" opens the study dialog. The "+" button adds a new source.
 
-use crate::{progress, sources};
+use crate::{hub::Hub, progress, proofs, sources};
+use super::study;
 use adw::prelude::*;
 use gtk4 as gtk;
 use libadwaita as adw;
-use rusqlite::Connection;
 use std::rc::Rc;
 
-/// Builds the main window and shows it.
-/// `Rc` lets several buttons share the same database connection.
-pub fn build(app: &adw::Application, conn: Rc<Connection>) {
+/// Builds the Library page.
+pub fn build(hub: &Rc<Hub>, window: &adw::ApplicationWindow) -> gtk::Widget {
     // The list of sources, drawn as a card-style list.
     let list = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::None)
@@ -31,10 +30,16 @@ pub fn build(app: &adw::Application, conn: Rc<Connection>) {
     let scroller = gtk::ScrolledWindow::builder().child(&clamp).build();
 
     // Shown when there is nothing to list yet.
+    let add_first = gtk::Button::builder()
+        .label("Add a source")
+        .halign(gtk::Align::Center)
+        .css_classes(vec!["suggested-action", "pill"])
+        .build();
     let empty = adw::StatusPage::builder()
         .icon_name("accessories-dictionary-symbolic")
         .title("No study sources yet")
         .description("Add a book, PDF or link to begin.")
+        .child(&add_first)
         .build();
 
     // A Stack shows one child at a time: the empty page OR the list.
@@ -42,59 +47,59 @@ pub fn build(app: &adw::Application, conn: Rc<Connection>) {
     stack.add_named(&empty, Some("empty"));
     stack.add_named(&scroller, Some("list"));
 
-    // Top bar with one "add" button.
-    let add_button = gtk::Button::builder()
-        .icon_name("list-add-symbolic")
-        .tooltip_text("Add a study source")
-        .build();
-    let header = adw::HeaderBar::new();
-    header.pack_start(&add_button);
-
-    let view = adw::ToolbarView::new();
-    view.add_top_bar(&header);
-    view.set_content(Some(&stack));
-
-    let window = adw::ApplicationWindow::builder()
-        .application(app)
-        .title("Molina")
-        .default_width(900)
-        .default_height(600)
-        .content(&view)
-        .build();
-
-    refresh(&conn, &list, &stack);
-
-    // When "add" is clicked, open the add dialog.
+    // Redraw whenever data changes anywhere.
     {
-        let (conn, list, stack, window) =
-            (conn.clone(), list.clone(), stack.clone(), window.clone());
-        add_button.connect_clicked(move |_| show_add_dialog(&window, &conn, &list, &stack));
+        let (hub2, list, stack, window) = (hub.clone(), list.clone(), stack.clone(), window.clone());
+        hub.listen(move || refresh(&hub2, &window, &list, &stack));
     }
+    refresh(hub, window, &list, &stack);
 
-    window.present();
+    add_first.connect_clicked({
+        let (hub, window) = (hub.clone(), window.clone());
+        move |_| show_add_dialog(&window, &hub)
+    });
+
+    stack.upcast()
+}
+
+/// Opens the add dialog. The window shell calls this from its "+" button.
+pub fn add_source(window: &adw::ApplicationWindow, hub: &Rc<Hub>) {
+    show_add_dialog(window, hub);
 }
 
 /// Rebuilds the list from the database.
-fn refresh(conn: &Connection, list: &gtk::ListBox, stack: &gtk::Stack) {
+fn refresh(hub: &Rc<Hub>, window: &adw::ApplicationWindow, list: &gtk::ListBox, stack: &gtk::Stack) {
     // Remove old rows first.
     while let Some(child) = list.first_child() {
         list.remove(&child);
     }
 
-    let items = sources::list(conn).unwrap_or_default();
+    let items = sources::list(&hub.conn).unwrap_or_default();
     for s in &items {
-        let position = progress::get_position(conn, s.id)
+        let position = progress::get_position(&hub.conn, s.id)
             .ok()
             .flatten()
             .unwrap_or_else(|| "Not started".to_string());
         let language = s.language.clone().unwrap_or_else(|| "No language".to_string());
-        let subtitle = format!("{language} · {position}");
+        let proof_count = proofs::count(&hub.conn, s.id).unwrap_or(0);
+        let subtitle = format!("{language} · {position} · {proof_count} proofs");
 
         // Titles are shown as markup, so escape special characters.
         let row = adw::ActionRow::builder()
             .title(gtk::glib::markup_escape_text(&s.title))
             .subtitle(gtk::glib::markup_escape_text(&subtitle))
             .build();
+
+        let study_button = gtk::Button::builder()
+            .label("Study")
+            .valign(gtk::Align::Center)
+            .css_classes(vec!["suggested-action"])
+            .build();
+        study_button.connect_clicked({
+            let (hub, window, s) = (hub.clone(), window.clone(), s.clone());
+            move |_| study::show(&hub, &window, &s)
+        });
+        row.add_suffix(&study_button);
         list.append(&row);
     }
 
@@ -102,12 +107,7 @@ fn refresh(conn: &Connection, list: &gtk::ListBox, stack: &gtk::Stack) {
 }
 
 /// Shows the "add a study source" dialog.
-fn show_add_dialog(
-    window: &adw::ApplicationWindow,
-    conn: &Rc<Connection>,
-    list: &gtk::ListBox,
-    stack: &gtk::Stack,
-) {
+fn show_add_dialog(window: &adw::ApplicationWindow, hub: &Rc<Hub>) {
     let title = adw::EntryRow::builder().title("Title").build();
     let location = adw::EntryRow::builder().title("File path or web link").build();
     let language = adw::EntryRow::builder().title("Language (optional)").build();
@@ -141,8 +141,7 @@ fn show_add_dialog(
         .build();
 
     {
-        let (conn, list, stack, dialog) =
-            (conn.clone(), list.clone(), stack.clone(), dialog.clone());
+        let (hub, dialog) = (hub.clone(), dialog.clone());
         save.connect_clicked(move |_| {
             let name = title.text().trim().to_string();
             // A title is required. Do nothing if it is empty.
@@ -153,8 +152,8 @@ fn show_add_dialog(
             let lang = language.text().trim().to_string();
             let lang = if lang.is_empty() { None } else { Some(lang) };
 
-            let _ = sources::add(&conn, &name, &place, lang.as_deref());
-            refresh(&conn, &list, &stack);
+            let _ = sources::add(&hub.conn, &name, &place, lang.as_deref());
+            hub.changed();
             dialog.close();
         });
     }
