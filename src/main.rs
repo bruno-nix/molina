@@ -4,6 +4,8 @@
 //! Here we create the app and show one empty window.
 
 mod db;
+mod progress;
+mod sources;
 
 use libadwaita as adw;
 use adw::prelude::*;
