@@ -11,11 +11,17 @@ use std::path::PathBuf;
 /// Returns the folder where Molina keeps its data,
 /// for example `/home/you/.local/share/molina`.
 pub fn data_dir() -> PathBuf {
+    let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
+
+    // Inside Flatpak, XDG_DATA_HOME points into a private sandbox folder.
+    // The VS Code extension cannot see that, so we use the shared folder instead.
+    if std::env::var("FLATPAK_ID").is_ok() {
+        return PathBuf::from(home).join(".local/share/molina");
+    }
     // Linux apps keep data in XDG_DATA_HOME, or ~/.local/share if it is not set.
     if let Ok(dir) = std::env::var("XDG_DATA_HOME") {
         return PathBuf::from(dir).join("molina");
     }
-    let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
     PathBuf::from(home).join(".local/share/molina")
 }
 
