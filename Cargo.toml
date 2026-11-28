@@ -3,6 +3,7 @@ name = "molina"
 version = "0.1.0"
 edition = "2021"
 description = "A fast study tracker for Linux"
+license = "MIT"
 
 [dependencies]
 # gtk4 = the window toolkit. libadwaita = GNOME's modern look on top of it.
