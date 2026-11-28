@@ -1,0 +1,18 @@
+[package]
+name = "molina"
+version = "0.1.0"
+edition = "2021"
+description = "A fast study tracker for Linux"
+
+[dependencies]
+# gtk4 = the window toolkit. libadwaita = GNOME's modern look on top of it.
+gtk4 = { version = "0.8", package = "gtk4" }
+libadwaita = { version = "0.6", features = ["v1_4"] }
+# rusqlite = talks to SQLite, our small and fast local database.
+# "bundled" means SQLite is compiled into Molina, nothing to install.
+rusqlite = { version = "0.31", features = ["bundled"] }
+
+[profile.release]
+# Smaller and faster final program.
+opt-level = 3
+lto = true
