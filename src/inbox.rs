@@ -121,4 +121,15 @@ mod tests {
         import_json(&conn, r#"{"workspace":"molina-practice","segments":[]}"#).unwrap();
         assert_eq!(totals(&conn).unwrap(), (0, 0));
     }
+
+    #[test]
+    fn accepts_the_extension_report_shape() {
+        // Same fields the VS Code extension writes (extra fields are ignored).
+        let json = r#"{"version":1,"workspace":"molina-practice","commitMarkers":2,
+            "segments":[{"path":"001-add-two-numbers/main.rs","start":1,"end":6,"origin":"suspect"}]}"#;
+        let conn = Connection::open_in_memory().unwrap();
+        crate::db::create_tables(&conn).unwrap();
+        assert_eq!(import_json(&conn, json).unwrap(), 1);
+        assert_eq!(flagged_lines_in(&conn, "001-add-two-numbers").unwrap(), 6);
+    }
 }
