@@ -6,6 +6,7 @@
 mod assignments;
 mod db;
 mod inbox;
+mod pdf;
 mod progress;
 mod proofs;
 mod sessions;
