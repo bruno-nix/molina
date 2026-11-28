@@ -3,6 +3,8 @@
 //! When you run the program, Rust begins at `fn main`.
 //! Here we create the app and show one empty window.
 
+mod db;
+
 use libadwaita as adw;
 use adw::prelude::*;
 
@@ -11,6 +13,9 @@ const APP_ID: &str = "io.github.brunonix.Molina";
 
 /// Starts Molina.
 fn main() -> adw::glib::ExitCode {
+    // Open the database now so problems show up immediately.
+    db::open().expect("could not open the Molina database");
+
     // Create the application object.
     let app = adw::Application::builder().application_id(APP_ID).build();
 
