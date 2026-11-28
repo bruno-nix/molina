@@ -1,0 +1,4 @@
+target/
+*.rpm
+*.AppImage
+.flatpak-builder/
