@@ -65,21 +65,7 @@ pub fn current_streak(conn: &Connection) -> Result<u32> {
     Ok(streak(&study_days(conn)?, &today(conn)?))
 }
 
-/// Turns "YYYY-MM-DD" into a day number so we can subtract dates.
-/// (The well-known "days from civil" calendar formula.)
-pub fn day_number(date: &str) -> Option<i64> {
-    let mut parts = date.split('-');
-    let y: i64 = parts.next()?.parse().ok()?;
-    let m: i64 = parts.next()?.parse().ok()?;
-    let d: i64 = parts.next()?.parse().ok()?;
-    let y = if m <= 2 { y - 1 } else { y };
-    let era = (if y >= 0 { y } else { y - 399 }) / 400;
-    let yoe = y - era * 400;
-    let mp = (m + 9) % 12; // March = 0 ... February = 11
-    let doy = (153 * mp + 2) / 5 + d - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    Some(era * 146097 + doe - 719468)
-}
+pub use crate::dates::day_number;
 
 /// Counts consecutive study days, newest first.
 /// If you have not studied yet today, yesterday still keeps the streak alive.
