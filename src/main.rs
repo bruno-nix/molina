@@ -6,6 +6,7 @@
 //! The other files are "modules". `mod x;` tells Rust to include x.rs.
 
 mod assignments;
+mod calendar;
 mod config;
 mod dates; // practice projects
 mod db; // the SQLite database
@@ -19,7 +20,8 @@ mod proofs; // screenshots and videos
 mod repomap;
 mod reminders;
 mod reports; // Excel and PDF reports
-mod reviewer; // checks your GitHub project
+mod reviewer;
+mod state; // checks your GitHub project
 mod sessions; // timers and streaks
 mod settings; // saved settings
 mod sources; // books, PDFs, links
