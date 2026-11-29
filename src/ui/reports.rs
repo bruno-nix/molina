@@ -1,9 +1,10 @@
 //! reports.rs - the Reports tab: weak topics, code check and exports.
 
-use crate::{assignments, hub::Hub, inbox, reports};
+use crate::{assignments, hub::Hub, inbox, repomap, reports, settings};
 use adw::prelude::*;
 use gtk4 as gtk;
-use gtk::gio;
+use gtk::{gio, glib};
+use std::cell::RefCell;
 use libadwaita as adw;
 use std::rc::Rc;
 
@@ -21,6 +22,68 @@ pub fn build(hub: &Rc<Hub>, window: &adw::ApplicationWindow) -> gtk::Widget {
     let weak = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(vec!["boxed-list"]).build();
     let code = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(vec!["boxed-list"]).build();
 
+
+    // --- Repo map (idea from OpenFlowKit): paste a repo, see its structure ---
+    let repo_entry = adw::EntryRow::builder()
+        .title("GitHub repo (owner/repo)")
+        .text(format!("{}/{}", settings::github_user(&hub.conn), assignments::REPO))
+        .build();
+    let repo_group = adw::PreferencesGroup::new();
+    repo_group.add(&repo_entry);
+    let map_button = gtk::Button::builder().label("Map repo").css_classes(vec!["pill"]).build();
+    let copy_button = gtk::Button::builder().label("Copy Mermaid").css_classes(vec!["pill"]).sensitive(false).build();
+    let map_buttons = gtk::Box::builder().spacing(12).build();
+    map_buttons.append(&map_button);
+    map_buttons.append(&copy_button);
+    let map_status = gtk::Label::builder().halign(gtk::Align::Start).css_classes(vec!["dim-label"]).build();
+    let map_label = gtk::Label::builder().selectable(true).xalign(0.0).css_classes(vec!["monospace"]).build();
+    let map_scroll = gtk::ScrolledWindow::builder()
+        .child(&map_label)
+        .max_content_height(300)
+        .propagate_natural_height(true)
+        .visible(false)
+        .build();
+    let mermaid: Rc<RefCell<String>> = Rc::new(RefCell::new(String::new()));
+
+    map_button.connect_clicked({
+        let (entry, status, label, scroll, copy, mermaid) =
+            (repo_entry.clone(), map_status.clone(), map_label.clone(), map_scroll.clone(), copy_button.clone(), mermaid.clone());
+        move |button| {
+            let Some((owner, repo)) = repomap::parse_repo(&entry.text()) else {
+                status.set_label("Type it like owner/repo.");
+                return;
+            };
+            button.set_sensitive(false);
+            status.set_label("Downloading...");
+            let (button, status, label, scroll, copy, mermaid) =
+                (button.clone(), status.clone(), label.clone(), scroll.clone(), copy.clone(), mermaid.clone());
+            glib::spawn_future_local(async move {
+                // The download runs in a helper thread so the window stays smooth.
+                let (o, r) = (owner.clone(), repo.clone());
+                match gio::spawn_blocking(move || repomap::list_files(&o, &r)).await {
+                    Ok(Ok(files)) => {
+                        let root = repomap::build(&files, &repo);
+                        label.set_label(&repomap::to_text(&root, 300));
+                        *mermaid.borrow_mut() = repomap::to_mermaid(&root, 80);
+                        scroll.set_visible(true);
+                        copy.set_sensitive(true);
+                        status.set_label(&format!("{} files in {owner}/{repo}", repomap::count_files(&root)));
+                    }
+                    Ok(Err(message)) => status.set_label(&message),
+                    Err(_) => status.set_label("Something went wrong."),
+                }
+                button.set_sensitive(true);
+            });
+        }
+    });
+    copy_button.connect_clicked({
+        let mermaid = mermaid.clone();
+        move |button| {
+            // Wrapped in a code block so GitHub draws it as a diagram.
+            button.clipboard().set_text(&format!("```mermaid\n{}\n```", mermaid.borrow()));
+        }
+    });
+
     let page = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(12)
@@ -33,6 +96,11 @@ pub fn build(hub: &Rc<Hub>, window: &adw::ApplicationWindow) -> gtk::Widget {
     page.append(&weak);
     page.append(&heading("Code check (VS Code extension)"));
     page.append(&code);
+    page.append(&heading("Repo map"));
+    page.append(&repo_group);
+    page.append(&map_buttons);
+    page.append(&map_status);
+    page.append(&map_scroll);
     page.append(&heading("Export"));
     page.append(&buttons);
     page.append(&status);
