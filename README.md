@@ -15,7 +15,9 @@ Works on Fedora and other Linux distributions. No account, no internet needed
 | --- | --- |
 | **Library** | Add books, PDFs and links. Press **Study** to start a timer, then **Finish** to save where you stopped. Add screenshot or video proof. |
 | **Practice** | Press **New project** to get a small project based on what you study. Build it, push it, press **Review**. |
-| **Reports** | See topics you keep failing, see how much code you typed vs pasted, export **Excel** or **PDF**. |
+| **Progress** | A chart of the last 14 days with your daily goal line, and time per source. |
+| **Reports** | Topics you keep failing, how much code you typed vs pasted, a **repo map** of any public GitHub repo (copy it as Mermaid), export **Excel** or **PDF**. |
+| **Settings** | GitHub username, daily goal, daily reminder time, notifications. |
 
 The top bar shows your streak and minutes studied today.
 
@@ -46,7 +48,8 @@ Flatpak: follow the steps at the top of `packaging/io.github.brunonix.Molina.yml
 
 ## Using it day to day
 
-1. **Library > +** : add what you study (title, file path or link, language).
+1. **Library > +** : add what you study. Press the folder button to choose a file,
+   drag a file onto the dialog, or paste a web link. The title fills in from the file name.
 2. Press **Study**, then **Start**. When you stop, type where you are
    (for example "Chapter 3, page 41") and press **Finish**.
    Next time you press Study, that position is waiting for you.
@@ -75,10 +78,22 @@ you wrote it yourself. For that, use the VS Code extension below.
 - **Excel** (`.xlsx`): Summary, Sessions, Sources, Assignments, Weak topics, Code check.
 - **PDF**: a short readable summary with your streak, sources and topics to review.
 
+## Reminders and notifications
+
+Settings > Reminders: pick a time (default 20:00). If you have not reached your daily
+goal by then, Molina sends one notification per day. It also tells you when you reach the goal.
+Notifications work best once Molina is installed as an app (the `.desktop` file).
+
+## Repo map
+
+Reports > Repo map: type `owner/repo` (for example `bruno-nix/molina-practice`) and press **Map repo**.
+Molina downloads it in the background and shows the folder structure. **Copy Mermaid** copies a
+diagram you can paste into a README, and GitHub draws it. Idea from [OpenFlowKit](https://github.com/openflowkit/openflowkit).
+
 ## VS Code extension
 
 The companion extension (project `molina-vscode`) watches how you write code in
-VS Code and sends a report to Molina. Lines you typed are green, lines that were
+VS Code, shows a dashboard in the side bar, and sends a report to Molina. Lines you typed are green, lines that were
 pasted or inserted by a tool are red. Molina shows the totals in the Reports tab
 and adds a note to project reviews.
 
@@ -111,6 +126,8 @@ src/assignments.rs  practice projects and weak topics
 src/reviewer.rs     GitHub review
 src/inbox.rs        reports from VS Code
 src/reports.rs      Excel and PDF reports
+src/reminders.rs    when to remind you
+src/repomap.rs      structure of a GitHub repo
 src/pdf.rs          tiny PDF writer
 src/hub.rs          shares data between screens
 src/ui/             everything you see
