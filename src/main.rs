@@ -5,7 +5,8 @@
 //!
 //! The other files are "modules". `mod x;` tells Rust to include x.rs.
 
-mod assignments; // practice projects
+mod assignments;
+mod config; // practice projects
 mod db; // the SQLite database
 mod hub; // shares the database between screens
 mod inbox; // reports from the VS Code extension

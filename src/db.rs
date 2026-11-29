@@ -11,6 +11,10 @@ use std::path::PathBuf;
 /// Returns the folder where Molina keeps its data,
 /// for example `/home/you/.local/share/molina`.
 pub fn data_dir() -> PathBuf {
+    // 1. The folder the user chose on first run (see config.rs).
+    if let Some(dir) = crate::config::chosen_data_dir() {
+        return dir;
+    }
     let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
 
     // Inside Flatpak, XDG_DATA_HOME points into a private sandbox folder.
