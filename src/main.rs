@@ -8,7 +8,8 @@
 mod assignments;
 mod config; // practice projects
 mod db; // the SQLite database
-mod hub; // shares the database between screens
+mod hub;
+mod icons; // shares the database between screens
 mod inbox; // reports from the VS Code extension
 mod pdf; // tiny PDF writer
 mod progress; // where you stopped
