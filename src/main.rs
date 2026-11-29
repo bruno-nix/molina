@@ -10,6 +10,7 @@ mod config;
 mod dates; // practice projects
 mod db; // the SQLite database
 mod hub;
+mod ics;
 mod icons; // shares the database between screens
 mod inbox; // reports from the VS Code extension
 mod pdf; // tiny PDF writer

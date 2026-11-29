@@ -113,6 +113,26 @@ pub fn create_tables(conn: &Connection) -> Result<()> {
         );
 
         -- Small key/value settings, e.g. your GitHub username.
+        -- Calendars you linked (Google, Outlook ... through their ICS link).
+        CREATE TABLE IF NOT EXISTS calendars (
+            id        INTEGER PRIMARY KEY,
+            name      TEXT NOT NULL,
+            url       TEXT NOT NULL DEFAULT '',   -- empty = imported from a file
+            last_sync TEXT
+        );
+
+        -- Your own events and tasks, plus events imported from calendars.
+        CREATE TABLE IF NOT EXISTS events (
+            id          INTEGER PRIMARY KEY,
+            calendar_id INTEGER,                  -- NULL = created in Molina
+            title       TEXT NOT NULL,
+            day         TEXT NOT NULL,            -- YYYY-MM-DD
+            start       TEXT NOT NULL DEFAULT '', -- HH:MM or empty (all day)
+            end         TEXT NOT NULL DEFAULT '',
+            kind        TEXT NOT NULL DEFAULT 'task',
+            notes       TEXT NOT NULL DEFAULT ''
+        );
+
         CREATE TABLE IF NOT EXISTS settings (
             key   TEXT PRIMARY KEY,
             value TEXT NOT NULL
@@ -140,6 +160,6 @@ mod tests {
                 |row| row.get(0),
             )
             .unwrap();
-        assert_eq!(count, 8);
+        assert_eq!(count, 10);
     }
 }
