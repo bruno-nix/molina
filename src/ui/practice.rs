@@ -13,23 +13,12 @@ use std::rc::Rc;
 
 /// Builds the Practice page.
 pub fn build(hub: &Rc<Hub>) -> gtk::Widget {
-    // --- GitHub username ---
-    let user = adw::EntryRow::builder()
-        .title("Your GitHub username")
-        .text(settings::github_user(&hub.conn))
-        .build();
-    user.connect_changed({
-        let hub = hub.clone();
-        move |row| {
-            let _ = settings::set(&hub.conn, "github_user", row.text().trim());
-        }
-    });
+    // --- Practice repo (your GitHub username is in Settings) ---
     let repo = adw::ActionRow::builder()
         .title("Practice repo")
-        .subtitle(format!("Create a PUBLIC repo named {} on GitHub. All projects go inside it.", assignments::REPO))
+        .subtitle(format!("Create a PUBLIC repo named {} on GitHub. All projects go inside it. Set your GitHub username in Settings.", assignments::REPO))
         .build();
     let group = adw::PreferencesGroup::builder().title("GitHub").build();
-    group.add(&user);
     group.add(&repo);
 
     // --- New project button ---
