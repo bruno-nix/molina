@@ -6,8 +6,9 @@
 
 use rusqlite::{params, Connection, Result};
 
-/// The one GitHub repo where all practice projects live (keeps GitHub tidy).
-pub const REPO: &str = "molina-practice";
+/// The default name of the practice repo. Each user can choose their own
+/// name in the setup or in Settings (see settings::practice_repo).
+pub const DEFAULT_REPO: &str = "molina-practice";
 
 /// A project idea before it is saved.
 struct Template {
@@ -142,9 +143,10 @@ pub fn generate(conn: &Connection, source_id: i64) -> Result<i64> {
 
     // The folder name needs the id, so we set it after inserting.
     let folder = format!("{:03}-{}", id, slug(t.title));
+    let repo = crate::settings::practice_repo(conn);
     let brief = format!(
-        "{}\n\nIn your repo `{}`, create the folder `{}` with the file `{}`. Then commit and push.",
-        t.brief, REPO, folder, t.file
+        "{}\n\nIn your practice repo `{}`, create the folder `{}` with the file `{}`. Then commit and push.",
+        t.brief, repo, folder, t.file
     );
     conn.execute(
         "UPDATE assignments SET folder = ?1, brief = ?2 WHERE id = ?3",
@@ -232,7 +234,7 @@ mod tests {
         let all = list(&conn).unwrap();
         assert_eq!(all[0].id, id);
         assert!(all[0].folder.ends_with("add-two-numbers"));
-        assert!(all[0].brief.contains(REPO));
+        assert!(all[0].brief.contains(DEFAULT_REPO));
         assert_eq!(all[0].last_passed, None);
     }
 

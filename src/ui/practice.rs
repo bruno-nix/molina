@@ -5,6 +5,7 @@
 //! Reviews run in the background so the window never freezes.
 
 use crate::{assignments, hub::Hub, inbox, reviewer, settings, sources};
+use std::path::PathBuf;
 use adw::prelude::*;
 use gtk4 as gtk;
 use gtk::{gio, glib};
@@ -16,7 +17,10 @@ pub fn build(hub: &Rc<Hub>) -> gtk::Widget {
     // --- Practice repo (your GitHub username is in Settings) ---
     let repo = adw::ActionRow::builder()
         .title("Practice repo")
-        .subtitle(format!("Create a PUBLIC repo named {} on GitHub. All projects go inside it. Set your GitHub username in Settings.", assignments::REPO))
+        .subtitle(format!(
+            "Every project goes in its own folder inside your repo `{}`. Change the repo, your GitHub username or a local folder in Settings.",
+            settings::practice_repo(&hub.conn)
+        ))
         .build();
     let group = adw::PreferencesGroup::builder().title("GitHub").build();
     group.add(&repo);
@@ -140,7 +144,10 @@ fn start_review(hub: &Rc<Hub>, a: &assignments::Assignment, button: &gtk::Button
 
     // Read what we need from the database NOW (on the main thread),
     // because the database connection cannot move to another thread.
-    let user = settings::github_user(&hub.conn);
+    let target = match settings::practice_local(&hub.conn) {
+        Some(dir) => reviewer::Target::Local(PathBuf::from(dir)),
+        None => reviewer::Target::GitHub { user: settings::github_user(&hub.conn), repo: settings::practice_repo(&hub.conn) },
+    };
     let flagged = inbox::flagged_lines_in(&hub.conn, &a.folder).unwrap_or(0);
     let id = a.id;
     let for_thread = a.clone();
@@ -148,7 +155,7 @@ fn start_review(hub: &Rc<Hub>, a: &assignments::Assignment, button: &gtk::Button
 
     glib::spawn_future_local(async move {
         // spawn_blocking runs the slow work (git + running code) in a helper thread.
-        if let Ok(outcome) = gio::spawn_blocking(move || reviewer::review(&user, &for_thread, flagged)).await {
+        if let Ok(outcome) = gio::spawn_blocking(move || reviewer::review(&target, &for_thread, flagged)).await {
             let _ = assignments::record_review(&hub.conn, id, outcome.passed, &outcome.notes);
         }
         hub.changed();

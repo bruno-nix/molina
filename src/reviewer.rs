@@ -9,9 +9,18 @@
 //! Honest limit: this checks structure, that it runs, and its output.
 //! It does not prove every possible input is handled.
 
-use crate::assignments::{Assignment, REPO};
-use std::path::Path;
+use crate::assignments::Assignment;
+use std::path::{Path, PathBuf};
 use std::process::Command;
+
+/// Where your practice projects are.
+#[derive(Clone)]
+pub enum Target {
+    /// A public GitHub repo: Molina downloads it.
+    GitHub { user: String, repo: String },
+    /// A folder on your computer: Molina uses it directly.
+    Local(PathBuf),
+}
 
 /// The result of a review.
 pub struct Outcome {
@@ -68,33 +77,50 @@ fn read_code(folder: &Path) -> String {
 }
 
 /// Reviews one assignment. `flagged_lines` comes from the VS Code extension.
-pub fn review(user: &str, a: &Assignment, flagged_lines: i64) -> Outcome {
+pub fn review(target: &Target, a: &Assignment, flagged_lines: i64) -> Outcome {
+    // 1. Find the project folder: use your local folder, or download your repo.
     let tmp = std::env::temp_dir().join(format!("molina-review-{}", a.id));
-    let _ = std::fs::remove_dir_all(&tmp);
-
-    // 1. Download the repo. `timeout` stops it if GitHub is slow.
-    let url = format!("https://github.com/{user}/{REPO}.git");
-    let clone = host_command("timeout")
-        .args(["60", "git", "clone", "--depth", "1", &url])
-        .arg(&tmp)
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .output();
-    match clone {
-        Ok(out) if out.status.success() => {}
-        _ => {
-            return Outcome {
-                passed: false,
-                notes: format!("Could not download github.com/{user}/{REPO}. Create it as a PUBLIC repo and push your work."),
+    let mut downloaded = false;
+    let root: PathBuf = match target {
+        Target::Local(path) => path.clone(),
+        Target::GitHub { user, repo } => {
+            if user.trim().is_empty() {
+                return Outcome {
+                    passed: false,
+                    notes: "Set your GitHub username in Settings first (or choose a local folder).".to_string(),
+                };
             }
+            let _ = std::fs::remove_dir_all(&tmp);
+            // `timeout` stops it if GitHub is slow.
+            let url = format!("https://github.com/{user}/{repo}.git");
+            let clone = host_command("timeout")
+                .args(["60", "git", "clone", "--depth", "1", &url])
+                .arg(&tmp)
+                .env("GIT_TERMINAL_PROMPT", "0")
+                .output();
+            match clone {
+                Ok(out) if out.status.success() => {}
+                _ => {
+                    return Outcome {
+                        passed: false,
+                        notes: format!("Could not download github.com/{user}/{repo}. Create it as a PUBLIC repo and push your work."),
+                    }
+                }
+            }
+            downloaded = true;
+            tmp.clone()
         }
-    }
+    };
 
     // 2. Does the folder exist?
-    let folder = tmp.join(&a.folder);
+    let folder = root.join(&a.folder);
     if !folder.is_dir() {
+        if downloaded {
+            let _ = std::fs::remove_dir_all(&tmp);
+        }
         return Outcome {
             passed: false,
-            notes: format!("Folder `{}` was not found in the repo. Did you push?", a.folder),
+            notes: format!("Folder `{}` was not found. Did you create it (and push, if you use GitHub)?", a.folder),
         };
     }
 
@@ -127,7 +153,9 @@ pub fn review(user: &str, a: &Assignment, flagged_lines: i64) -> Outcome {
         Err(_) => problems.push("Molina could not run your project.".to_string()),
     }
 
-    let _ = std::fs::remove_dir_all(&tmp);
+    if downloaded {
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
 
     let mut notes = if problems.is_empty() {
         "Passed. Your project runs and follows the brief.".to_string()

@@ -26,7 +26,10 @@ pub fn build(hub: &Rc<Hub>, window: &adw::ApplicationWindow) -> gtk::Widget {
     // --- Repo map (idea from OpenFlowKit): paste a repo, see its structure ---
     let repo_entry = adw::EntryRow::builder()
         .title("GitHub repo (owner/repo)")
-        .text(format!("{}/{}", settings::github_user(&hub.conn), assignments::REPO))
+        .text({
+            let user = settings::github_user(&hub.conn);
+            if user.is_empty() { String::new() } else { format!("{user}/{}", settings::practice_repo(&hub.conn)) }
+        })
         .build();
     let repo_group = adw::PreferencesGroup::new();
     repo_group.add(&repo_entry);

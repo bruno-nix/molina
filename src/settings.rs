@@ -18,9 +18,29 @@ pub fn set(conn: &Connection, key: &str, value: &str) -> Result<()> {
     Ok(())
 }
 
-/// Your GitHub username. Molina checks `github.com/<user>/molina-practice`.
+/// Your GitHub username ("" until you set it in the setup or Settings).
 pub fn github_user(conn: &Connection) -> String {
-    get(conn, "github_user").ok().flatten().unwrap_or_else(|| "bruno-nix".to_string())
+    get(conn, "github_user").ok().flatten().unwrap_or_default()
+}
+
+/// The name of YOUR practice repo on GitHub (you create it yourself).
+pub fn practice_repo(conn: &Connection) -> String {
+    get(conn, "practice_repo")
+        .ok()
+        .flatten()
+        .filter(|r| !r.trim().is_empty())
+        .unwrap_or_else(|| "molina-practice".to_string())
+}
+
+/// Optional folder on your computer where you keep practice projects.
+/// If set, reviews use this folder instead of downloading from GitHub.
+pub fn practice_local(conn: &Connection) -> Option<String> {
+    get(conn, "practice_local").ok().flatten().filter(|p| !p.trim().is_empty())
+}
+
+/// Has the first-run setup been finished?
+pub fn onboarded(conn: &Connection) -> bool {
+    get_bool(conn, "onboarded", false)
 }
 
 /// Reads a number setting, or `default` if missing.
@@ -61,10 +81,15 @@ mod tests {
     fn saves_and_replaces() {
         let conn = Connection::open_in_memory().unwrap();
         crate::db::create_tables(&conn).unwrap();
-        assert_eq!(github_user(&conn), "bruno-nix");
+        assert_eq!(github_user(&conn), "");
         set(&conn, "github_user", "alice").unwrap();
         set(&conn, "github_user", "bob").unwrap();
         assert_eq!(github_user(&conn), "bob");
+        assert_eq!(practice_repo(&conn), "molina-practice");
+        set(&conn, "practice_repo", "my-work").unwrap();
+        assert_eq!(practice_repo(&conn), "my-work");
+        assert_eq!(practice_local(&conn), None);
+        assert!(!onboarded(&conn));
     }
 
     #[test]
