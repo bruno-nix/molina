@@ -68,6 +68,14 @@ pub fn week_start(date: &str) -> Option<String> {
     add_days(date, -weekday(date)?)
 }
 
+/// "2026-11-30" -> "Mon 30 Nov".
+pub fn pretty_day(date: &str) -> String {
+    match (weekday(date), day_of(date), month_of(date)) {
+        (Some(w), Some(d), Some(m)) if (1..=12).contains(&m) => format!("{} {d} {}", &WEEKDAYS[w as usize][..3], MONTHS[m - 1]),
+        _ => date.to_string(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -91,6 +99,12 @@ mod tests {
         assert_eq!(weekday("1970-01-01"), Some(4)); // Thursday
         assert_eq!(weekday("2026-11-29"), Some(0)); // Sunday
         assert_eq!(week_start("2026-12-02").unwrap(), "2026-11-29");
+    }
+
+    #[test]
+    fn writes_friendly_days() {
+        assert_eq!(pretty_day("2026-11-30"), "Mon 30 Nov");
+        assert_eq!(pretty_day("oops"), "oops");
     }
 
     #[test]
