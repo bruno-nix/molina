@@ -106,7 +106,7 @@ Not supported yet: signing in with Google or Microsoft, reading the system calen
 
 ## Repo map
 
-Reports > Repo map: type `owner/repo` (for example `bruno-nix/molina-practice`) and press **Map repo**.
+Reports > Repo map: type `owner/repo` (for example `your-name/your-practice-repo`) and press **Map repo**.
 Molina downloads it in the background and shows the folder structure. **Copy Mermaid** copies a
 diagram you can paste into a README, and GitHub draws it. Idea from [OpenFlowKit](https://github.com/openflowkit/openflowkit).
 
