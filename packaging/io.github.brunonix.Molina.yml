@@ -18,6 +18,10 @@ finish-args:
   - --device=dri
   # Needed so the VS Code extension can drop reports into ~/.local/share/molina/inbox
   - --filesystem=xdg-data/molina:create
+  # Needed so the VS Code extension can read the app's chosen folder
+  - --filesystem=xdg-config/molina:create
+  - --share=network
+  - --talk-name=org.freedesktop.Notifications
   # Needed so reviews can use git and your compilers on the host system
   - --talk-name=org.freedesktop.Flatpak
   # Needed to pick screenshots/videos and to save reports
@@ -39,7 +43,8 @@ modules:
       - cargo --offline build --release --verbose
       - install -Dm755 target/release/molina /app/bin/molina
       - install -Dm644 data/io.github.brunonix.Molina.desktop /app/share/applications/io.github.brunonix.Molina.desktop
-      - install -Dm644 data/io.github.brunonix.Molina.svg /app/share/icons/hicolor/scalable/apps/io.github.brunonix.Molina.svg
+      - install -Dm644 data/icons/molina-256.png /app/share/icons/hicolor/256x256/apps/io.github.brunonix.Molina.png
+      - install -Dm644 data/icons/molina-128.png /app/share/icons/hicolor/128x128/apps/io.github.brunonix.Molina.png
       - install -Dm644 data/io.github.brunonix.Molina.metainfo.xml /app/share/metainfo/io.github.brunonix.Molina.metainfo.xml
     sources:
       - type: dir

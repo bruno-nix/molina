@@ -11,15 +11,26 @@ Works on Fedora and other Linux distributions. No account, no internet needed
 
 ## What it does
 
-| Tab | What you do there |
-| --- | --- |
-| **Library** | Add books, PDFs and links. Press **Study** to start a timer, then **Finish** to save where you stopped. Add screenshot or video proof. |
-| **Practice** | Press **New project** to get a small project based on what you study. Build it, push it, press **Review**. |
-| **Progress** | A chart of the last 14 days with your daily goal line, and time per source. |
-| **Reports** | Topics you keep failing, how much code you typed vs pasted, a **repo map** of any public GitHub repo (copy it as Mermaid), export **Excel** or **PDF**. |
-| **Settings** | GitHub username, daily goal, daily reminder time, notifications. |
+Molina has a sidebar with these pages (in a small window the sidebar hides behind a menu button):
 
-The top bar shows your streak and minutes studied today.
+| Page | What you do there |
+| --- | --- |
+| **Dashboard** | Today's minutes vs your goal, streak, passed projects, a weekly chart, what is coming up, and a Start studying button |
+| **Library** | Add books, PDFs and links (choose a file, drag it in, or paste a link). **Study** starts a timer and remembers where you stopped. Save screenshot or video proof |
+| **Calendar** | Your plan. A week of columns in a wide window, coloured day cards in a narrow one. Shows your events, linked calendars, study sessions, projects and reviews |
+| **Practice** | **New project** gives you a small project for the language you study. Build it, then press **Review** |
+| **Progress** | 14-day chart with your goal line and time per source |
+| **Reports** | Topics you keep failing, typed vs pasted code (VS Code extension), a **repo map** of any public GitHub repo, **Excel** and **PDF** exports |
+| **Settings** | Practice repo or folder, daily goal, reminders, calendars |
+| **Help** | What everything does, how to link Google or Outlook, privacy |
+
+## First run (nothing is decided for you)
+
+1. **Where to keep your data**: your database, proofs and reports. Pick the default, Documents, or any folder.
+2. A short guide asks for: your **GitHub username** and the name of **your own practice repo** (you create it, public),
+   or a **local folder** instead; your **daily goal** and **reminder time**; what Molina uses
+   (notifications, files you choose, network for GitHub and calendar links; never the microphone or camera); and an optional **calendar link**.
+3. Everything can be changed later in Settings. Run the guide again from Help.
 
 ## Install
 
@@ -55,9 +66,9 @@ Flatpak: follow the steps at the top of `packaging/io.github.brunonix.Molina.yml
    Next time you press Study, that position is waiting for you.
 3. **Practice > New project**. Molina picks a project for the language of the
    source you studied last, and tells you the exact folder name to use.
-4. Create ONE public GitHub repo called `molina-practice`. Every project goes in
-   its own folder inside it. Commit and push each project.
-5. Type your GitHub username in the Practice tab, then press **Review**.
+4. Create ONE public GitHub repo (the name you chose in setup). Every project goes in
+   its own folder inside it. Commit and push each project. (Or use a local folder.)
+5. Press **Review**.
    Molina downloads your repo, checks the folder and the code, runs the
    project, and tells you what is right or wrong.
 6. **Reports** shows weak topics (failed reviews). Study them again.
@@ -80,9 +91,18 @@ you wrote it yourself. For that, use the VS Code extension below.
 
 ## Reminders and notifications
 
-Settings > Reminders: pick a time (default 20:00). If you have not reached your daily
+Settings > Reminders and notifications: pick a time (default 20:00). If you have not reached your daily
 goal by then, Molina sends one notification per day. It also tells you when you reach the goal.
 Notifications work best once Molina is installed as an app (the `.desktop` file).
+
+## Calendars (Google, Outlook ...)
+
+Settings > Calendars. Paste the **ICS link** of your calendar, or import an `.ics` file.
+- Google Calendar: Settings > your calendar > Integrate calendar > *Secret address in iCal format*.
+- Outlook: Settings > Calendar > Shared calendars > Publish a calendar > *ICS link*.
+
+Linked calendars refresh every 30 minutes. Simple daily and weekly repeats are supported.
+Not supported yet: signing in with Google or Microsoft, reading the system calendar, monthly or yearly repeats.
 
 ## Repo map
 
@@ -104,11 +124,13 @@ Molina reads them every 20 seconds.
 
 | What | Where |
 | --- | --- |
-| Database | `~/.local/share/molina/molina.db` |
-| Proof screenshots/videos | `~/.local/share/molina/proofs/` |
-| Extension reports | `~/.local/share/molina/inbox/` |
+| Chosen data folder | `~/.config/molina/config` (one line: `data_dir=...`) |
+| Database | `<data folder>/molina.db` |
+| Summary for the extension | `<data folder>/state.json` |
+| Proof screenshots/videos | `<data folder>/proofs/` |
+| Extension reports | `<data folder>/inbox/` |
 
-Delete the `molina` folder to erase everything.
+Delete the data folder (and `~/.config/molina`) to erase everything.
 
 ## Project layout (for learning)
 
@@ -126,6 +148,12 @@ src/assignments.rs  practice projects and weak topics
 src/reviewer.rs     GitHub review
 src/inbox.rs        reports from VS Code
 src/reports.rs      Excel and PDF reports
+src/config.rs       where the data folder is
+src/calendar.rs     events from every source
+src/ics.rs          reads .ics calendar files
+src/dates.rs        calendar maths
+src/icons.rs        line icon set
+src/state.rs        summary file for the extension
 src/reminders.rs    when to remind you
 src/repomap.rs      structure of a GitHub repo
 src/pdf.rs          tiny PDF writer

@@ -21,7 +21,7 @@ export DEPLOY_GTK_VERSION=4
   --appdir AppDir \
   --executable ../target/release/molina \
   --desktop-file ../data/io.github.brunonix.Molina.desktop \
-  --icon-file ../data/io.github.brunonix.Molina.svg \
+  --icon-file ../data/icons/molina-256.png \
   --plugin gtk \
   --output appimage
 

@@ -16,6 +16,7 @@ BuildRequires:  libadwaita-devel
 Requires:       gtk4
 Requires:       libadwaita
 Requires:       git
+Requires:       curl
 
 %description
 Molina remembers where you stopped in each book or website, times your study
@@ -31,7 +32,8 @@ cargo build --release
 %install
 install -Dm755 target/release/molina %{buildroot}%{_bindir}/molina
 install -Dm644 data/io.github.brunonix.Molina.desktop %{buildroot}%{_datadir}/applications/io.github.brunonix.Molina.desktop
-install -Dm644 data/io.github.brunonix.Molina.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/io.github.brunonix.Molina.svg
+install -Dm644 data/icons/molina-256.png %{buildroot}%{_datadir}/icons/hicolor/256x256/apps/io.github.brunonix.Molina.png
+install -Dm644 data/icons/molina-128.png %{buildroot}%{_datadir}/icons/hicolor/128x128/apps/io.github.brunonix.Molina.png
 install -Dm644 data/io.github.brunonix.Molina.metainfo.xml %{buildroot}%{_datadir}/metainfo/io.github.brunonix.Molina.metainfo.xml
 
 %files
@@ -39,7 +41,8 @@ install -Dm644 data/io.github.brunonix.Molina.metainfo.xml %{buildroot}%{_datadi
 %doc README.md
 %{_bindir}/molina
 %{_datadir}/applications/io.github.brunonix.Molina.desktop
-%{_datadir}/icons/hicolor/scalable/apps/io.github.brunonix.Molina.svg
+%{_datadir}/icons/hicolor/256x256/apps/io.github.brunonix.Molina.png
+%{_datadir}/icons/hicolor/128x128/apps/io.github.brunonix.Molina.png
 %{_datadir}/metainfo/io.github.brunonix.Molina.metainfo.xml
 
 %changelog
