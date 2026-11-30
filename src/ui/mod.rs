@@ -8,10 +8,15 @@
 //! settings.rs goal, reminders and GitHub username
 //! reports.rs  weak topics and report export
 
+pub mod calendar;
+pub mod dashboard;
+pub mod help;
 pub mod library;
 pub mod practice;
 pub mod progress;
 pub mod reports;
 pub mod settings;
+pub mod setup;
+pub mod theme;
 pub mod study;
 pub mod window;
