@@ -13,9 +13,13 @@ pub fn build(hub: &Rc<Hub>, window: &adw::ApplicationWindow) -> gtk::Widget {
     // --- Export buttons ---
     let excel = gtk::Button::builder().label("Export Excel").css_classes(vec!["suggested-action", "pill"]).build();
     let pdf = gtk::Button::builder().label("Export PDF").css_classes(vec!["pill"]).build();
-    let buttons = gtk::Box::builder().spacing(12).build();
-    buttons.append(&excel);
-    buttons.append(&pdf);
+    let json_btn = gtk::Button::builder().label("Export JSON").css_classes(vec!["pill"]).build();
+    let sql_btn = gtk::Button::builder().label("Export SQL").css_classes(vec!["pill"]).build();
+    let verify_btn = gtk::Button::builder().label("Verify a report").css_classes(vec!["pill"]).tooltip_text("Check that a Molina .json or .sql report was not changed").build();
+    let buttons = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).max_children_per_line(5).column_spacing(10).row_spacing(10).homogeneous(false).build();
+    for b in [&excel, &pdf, &json_btn, &sql_btn, &verify_btn] {
+        buttons.append(b);
+    }
     let status = gtk::Label::builder().halign(gtk::Align::Start).css_classes(vec!["dim-label"]).wrap(true).build();
 
     // --- Lists ---
@@ -112,7 +116,7 @@ pub fn build(hub: &Rc<Hub>, window: &adw::ApplicationWindow) -> gtk::Widget {
     let scroller = gtk::ScrolledWindow::builder().child(&clamp).build();
 
     // Export actions.
-    for (button, extension, is_excel) in [(&excel, "xlsx", true), (&pdf, "pdf", false)] {
+    for (button, extension) in [(&excel, "xlsx"), (&pdf, "pdf"), (&json_btn, "json"), (&sql_btn, "sql")] {
         button.connect_clicked({
             let (hub, window, status) = (hub.clone(), window.clone(), status.clone());
             move |_| {
@@ -122,23 +126,37 @@ pub fn build(hub: &Rc<Hub>, window: &adw::ApplicationWindow) -> gtk::Widget {
                     .build();
                 let (hub, status) = (hub.clone(), status.clone());
                 dialog.save(Some(&window), gio::Cancellable::NONE, move |result| {
-                    if let Ok(file) = result {
-                        if let Some(path) = file.path() {
-                            let outcome = if is_excel {
-                                reports::excel(&hub.conn, &path)
-                            } else {
-                                reports::pdf_report(&hub.conn, &path)
-                            };
-                            match outcome {
-                                Ok(()) => status.set_label(&format!("Saved to {}", path.display())),
-                                Err(e) => status.set_label(&format!("Could not save: {e}")),
-                            }
+                    if let Some(path) = result.ok().and_then(|f| f.path()) {
+                        let outcome = match extension {
+                            "xlsx" => reports::excel(&hub.conn, &path),
+                            "pdf" => reports::pdf_report(&hub.conn, &path),
+                            "json" => reports::export_json(&hub.conn, &path),
+                            _ => reports::export_sql(&hub.conn, &path),
+                        };
+                        match outcome {
+                            Ok(()) if extension == "pdf" => status.set_label(&format!("Saved to {} (and a signed copy: {})", path.display(), path.with_extension("json").display())),
+                            Ok(()) if extension == "xlsx" => status.set_label(&format!("Saved to {}. Excel files cannot be signed; use JSON, SQL or PDF to prove nothing was changed.", path.display())),
+                            Ok(()) => status.set_label(&format!("Saved to {} (signed)", path.display())),
+                            Err(e) => status.set_label(&format!("Could not save: {e}")),
                         }
                     }
                 });
             }
         });
     }
+    verify_btn.connect_clicked({
+        let (window, status) = (window.clone(), status.clone());
+        move |_| {
+            let dialog = gtk::FileDialog::builder().title("Choose a Molina report (.json or .sql)").build();
+            let status = status.clone();
+            dialog.open(Some(&window), gio::Cancellable::NONE, move |result| {
+                if let Some(path) = result.ok().and_then(|f| f.path()) {
+                    let (_, message) = reports::verify_file(&path);
+                    status.set_label(&format!("{}: {message}", path.file_name().and_then(|n| n.to_str()).unwrap_or("file")));
+                }
+            });
+        }
+    });
 
     hub.listen({
         let (hub, weak, code) = (hub.clone(), weak.clone(), code.clone());
@@ -186,4 +204,17 @@ fn refresh(hub: &Rc<Hub>, weak: &gtk::ListBox, code: &gtk::ListBox) {
         format!("{typed} lines typed by you · {flagged} pasted or suspect ({}% typed)", typed * 100 / total)
     };
     code.append(&adw::ActionRow::builder().title("Authorship").subtitle(subtitle).build());
+    let (genuine, modified, unsigned) = inbox::integrity_counts(&hub.conn).unwrap_or((0, 0, 0));
+    let integrity_text = if modified > 0 {
+        format!("WARNING: {modified} report(s) from the extension were modified after they were made. Their numbers cannot be trusted. ({genuine} genuine, {unsigned} unsigned)")
+    } else if genuine + unsigned == 0 {
+        "No reports received yet.".to_string()
+    } else {
+        format!("{genuine} genuine, {unsigned} unsigned, none modified.")
+    };
+    let row = adw::ActionRow::builder().title("Report integrity").subtitle(integrity_text).subtitle_lines(0).build();
+    if modified > 0 {
+        row.add_css_class("error");
+    }
+    code.append(&row);
 }
