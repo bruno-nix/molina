@@ -42,6 +42,29 @@ pub fn open() -> Result<Connection> {
 
 /// Creates the tables. `IF NOT EXISTS` makes it safe to run every start.
 pub fn create_tables(conn: &Connection) -> Result<()> {
+    create_base_tables(conn)?;
+    migrate(conn)
+}
+
+/// Adds columns that older databases do not have yet.
+fn migrate(conn: &Connection) -> Result<()> {
+    add_column(conn, "code_flags", "project", "TEXT NOT NULL DEFAULT ''")?;
+    add_column(conn, "events", "status", "TEXT NOT NULL DEFAULT ''")?;
+    add_column(conn, "events", "notes_text", "TEXT NOT NULL DEFAULT ''")?;
+    Ok(())
+}
+
+/// Adds a column only if it is missing (safe to run every start).
+fn add_column(conn: &Connection, table: &str, column: &str, definition: &str) -> Result<()> {
+    let mut stmt = conn.prepare(&format!("PRAGMA table_info({table})"))?;
+    let names: Vec<String> = stmt.query_map([], |r| r.get::<_, String>(1))?.collect::<Result<_>>()?;
+    if !names.iter().any(|n| n == column) {
+        conn.execute(&format!("ALTER TABLE {table} ADD COLUMN {column} {definition}"), [])?;
+    }
+    Ok(())
+}
+
+fn create_base_tables(conn: &Connection) -> Result<()> {
     conn.execute_batch(
         "
         -- Something you study: a book, a PDF, a website.
@@ -133,6 +156,37 @@ pub fn create_tables(conn: &Connection) -> Result<()> {
             notes       TEXT NOT NULL DEFAULT ''
         );
 
+        -- Flashcards with spaced repetition (SM-2).
+        CREATE TABLE IF NOT EXISTS cards (
+            id         INTEGER PRIMARY KEY,
+            source_id  INTEGER NOT NULL,
+            front      TEXT NOT NULL,
+            back       TEXT NOT NULL,
+            kind       TEXT NOT NULL DEFAULT 'basic',  -- 'basic' or 'cloze'
+            ease       REAL NOT NULL DEFAULT 2.5,
+            interval   INTEGER NOT NULL DEFAULT 0,     -- days until the next review
+            reps       INTEGER NOT NULL DEFAULT 0,
+            lapses     INTEGER NOT NULL DEFAULT 0,
+            due        TEXT NOT NULL DEFAULT (date('now', 'localtime')),
+            created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+
+        -- One notes page per source.
+        CREATE TABLE IF NOT EXISTS notes (
+            source_id  INTEGER PRIMARY KEY,
+            body       TEXT NOT NULL DEFAULT '',
+            updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+
+        -- Every report received from the VS Code extension and whether it checked out.
+        CREATE TABLE IF NOT EXISTS report_log (
+            id          INTEGER PRIMARY KEY,
+            workspace   TEXT NOT NULL,
+            project     TEXT NOT NULL DEFAULT '',
+            status      TEXT NOT NULL,                 -- 'genuine', 'modified' or 'unsigned'
+            received_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+
         CREATE TABLE IF NOT EXISTS settings (
             key   TEXT PRIMARY KEY,
             value TEXT NOT NULL
@@ -160,6 +214,6 @@ mod tests {
                 |row| row.get(0),
             )
             .unwrap();
-        assert_eq!(count, 10);
+        assert_eq!(count, 13);
     }
 }

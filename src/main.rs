@@ -12,7 +12,8 @@ mod config; // where the data folder is
 mod dates; // calendar maths
 mod db; // the SQLite database
 mod hub; // shares the database between screens
-mod icons; // line icon set
+mod icons;
+mod integrity; // line icon set
 mod ics; // reads .ics calendar files
 mod inbox; // reports from the VS Code extension
 mod pdf; // tiny PDF writer
