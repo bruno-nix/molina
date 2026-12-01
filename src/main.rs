@@ -6,8 +6,10 @@
 //!
 //! The other files are "modules". `mod x;` tells Rust to include x.rs.
 
+mod ai;
 mod assignments; // practice projects
-mod calendar; // events: yours, linked calendars, sessions, projects
+mod calendar;
+mod cards; // events: yours, linked calendars, sessions, projects
 mod config; // where the data folder is
 mod dates; // calendar maths
 mod db; // the SQLite database
@@ -17,6 +19,7 @@ mod integrity; // line icon set
 mod ics; // reads .ics calendar files
 mod inbox; // reports from the VS Code extension
 mod pdf; // tiny PDF writer
+mod notes;
 mod progress; // where you stopped
 mod proofs; // screenshots and videos
 mod reminders; // when to remind you
