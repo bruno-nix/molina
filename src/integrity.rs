@@ -15,7 +15,7 @@
 //! can be noticed. Publishing a report's hash (for example in a GitHub commit)
 //! gives it a date nobody can change.
 
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use std::path::Path;
