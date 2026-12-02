@@ -229,11 +229,11 @@ mod tests {
     fn reviewing_moves_the_due_date() {
         let (conn, sid) = setup();
         add(&conn, sid, "What is a Vec?", "A growable array", "basic").unwrap();
-        let today = "2026-12-01";
-        let card = due(&conn, sid, today, 10).unwrap().remove(0);
-        review(&conn, &card, Grade::Good, today).unwrap();
-        assert_eq!(counts(&conn, sid, today).unwrap(), (1, 0));
-        assert_eq!(all(&conn, sid).unwrap()[0].due, "2026-12-02");
+        let today = crate::sessions::today(&conn).unwrap();
+        let card = due(&conn, sid, &today, 10).unwrap().remove(0);
+        review(&conn, &card, Grade::Good, &today).unwrap();
+        assert_eq!(counts(&conn, sid, &today).unwrap(), (1, 0));
+        assert_eq!(all(&conn, sid).unwrap()[0].due, dates::add_days(&today, 1).unwrap());
     }
 
     #[test]

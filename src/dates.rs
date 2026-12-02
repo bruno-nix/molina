@@ -68,6 +68,20 @@ pub fn week_start(date: &str) -> Option<String> {
     add_days(date, -weekday(date)?)
 }
 
+/// Moves a date by whole months (the day is kept, but never above 28 so it always exists).
+pub fn add_months(date: &str, months: i64) -> Option<String> {
+    let y: i64 = date.get(0..4)?.parse().ok()?;
+    let m: i64 = date.get(5..7)?.parse().ok()?;
+    let d: i64 = date.get(8..10)?.parse().ok()?;
+    let index = y * 12 + (m - 1) + months;
+    Some(format!("{:04}-{:02}-{:02}", index.div_euclid(12), index.rem_euclid(12) + 1, d.min(28)))
+}
+
+/// The first day of the month a date is in.
+pub fn month_start(date: &str) -> Option<String> {
+    Some(format!("{}-01", date.get(0..7)?))
+}
+
 /// "2026-11-30" -> "Mon 30 Nov".
 pub fn pretty_day(date: &str) -> String {
     match (weekday(date), day_of(date), month_of(date)) {
@@ -99,6 +113,13 @@ mod tests {
         assert_eq!(weekday("1970-01-01"), Some(4)); // Thursday
         assert_eq!(weekday("2026-11-29"), Some(0)); // Sunday
         assert_eq!(week_start("2026-12-02").unwrap(), "2026-11-29");
+    }
+
+    #[test]
+    fn moves_by_months() {
+        assert_eq!(add_months("2026-11-30", 1).unwrap(), "2026-12-28");
+        assert_eq!(add_months("2026-01-15", -1).unwrap(), "2025-12-15");
+        assert_eq!(month_start("2026-11-30").unwrap(), "2026-11-01");
     }
 
     #[test]

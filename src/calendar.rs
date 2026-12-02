@@ -23,6 +23,8 @@ pub struct Event {
     /// "task", "study", "review", "event" or "imported".
     pub kind: String,
     pub notes: String,
+    /// "todo", "doing" or "done" for your own events ("" for the rest).
+    pub status: String,
 }
 
 /// A linked calendar.
@@ -42,6 +44,21 @@ pub fn add_event(conn: &Connection, title: &str, day: &str, start: &str, end: &s
         params![title, day, start, end, kind, notes],
     )?;
     Ok(conn.last_insert_rowid())
+}
+
+/// Changes the status of one of your events ("todo", "doing" or "done").
+pub fn set_status(conn: &Connection, id: i64, status: &str) -> Result<()> {
+    conn.execute("UPDATE events SET status = ?1 WHERE id = ?2 AND calendar_id IS NULL", params![status, id])?;
+    Ok(())
+}
+
+/// Your own events and tasks for the board (newest dates first), any day.
+pub fn board(conn: &Connection) -> Result<Vec<Event>> {
+    let mut stmt = conn.prepare("SELECT id, title, day, start, end, kind, notes, status FROM events WHERE calendar_id IS NULL ORDER BY day DESC, start LIMIT 200")?;
+    let rows = stmt.query_map([], |r| {
+        Ok(Event { id: r.get(0)?, title: r.get(1)?, day: r.get(2)?, start: r.get(3)?, end: r.get(4)?, kind: r.get(5)?, notes: r.get(6)?, status: r.get(7)? })
+    })?;
+    rows.collect()
 }
 
 /// Deletes one of your events.
@@ -145,9 +162,9 @@ pub fn events_between(conn: &Connection, from: &str, to: &str) -> Result<Vec<Eve
     let mut all: Vec<Event> = Vec::new();
 
     // Events in the events table (yours and imported).
-    let mut stmt = conn.prepare("SELECT id, title, day, start, end, kind, notes FROM events WHERE day BETWEEN ?1 AND ?2")?;
+    let mut stmt = conn.prepare("SELECT id, title, day, start, end, kind, notes, status FROM events WHERE day BETWEEN ?1 AND ?2")?;
     let rows = stmt.query_map(params![from, to], |r| {
-        Ok(Event { id: r.get(0)?, title: r.get(1)?, day: r.get(2)?, start: r.get(3)?, end: r.get(4)?, kind: r.get(5)?, notes: r.get(6)? })
+        Ok(Event { id: r.get(0)?, title: r.get(1)?, day: r.get(2)?, start: r.get(3)?, end: r.get(4)?, kind: r.get(5)?, notes: r.get(6)?, status: r.get(7)? })
     })?;
     for row in rows {
         all.push(row?);
@@ -170,6 +187,7 @@ pub fn events_between(conn: &Connection, from: &str, to: &str) -> Result<Vec<Eve
             end: r.get(3)?,
             kind: "study".to_string(),
             notes: format!("{minutes} min"),
+            status: String::new(),
         })
     })?;
     for row in rows {
@@ -182,7 +200,7 @@ pub fn events_between(conn: &Connection, from: &str, to: &str) -> Result<Vec<Eve
          WHERE date(created_at, 'localtime') BETWEEN ?1 AND ?2",
     )?;
     let rows = stmt.query_map(params![from, to], |r| {
-        Ok(Event { id: 0, title: format!("Project: {}", r.get::<_, String>(0)?), day: r.get(1)?, start: String::new(), end: String::new(), kind: "task".to_string(), notes: r.get(2)? })
+        Ok(Event { id: 0, title: format!("Project: {}", r.get::<_, String>(0)?), day: r.get(1)?, start: String::new(), end: String::new(), kind: "task".to_string(), notes: r.get(2)?, status: String::new() })
     })?;
     for row in rows {
         all.push(row?);
@@ -204,6 +222,7 @@ pub fn events_between(conn: &Connection, from: &str, to: &str) -> Result<Vec<Eve
             end: String::new(),
             kind: "review".to_string(),
             notes: String::new(),
+            status: String::new(),
         })
     })?;
     for row in rows {
@@ -241,6 +260,18 @@ mod tests {
         add_event(&conn, "Out of range", "2027-01-01", "", "", "task", "").unwrap();
         let events = events_between(&conn, "2026-12-01", "2026-12-31").unwrap();
         assert_eq!(events.iter().map(|e| e.title.as_str()).collect::<Vec<_>>(), vec!["A", "B"]);
+    }
+
+    #[test]
+    fn statuses_move_between_columns() {
+        let conn = setup();
+        let id = add_event(&conn, "Write notes", "2026-12-01", "", "", "task", "").unwrap();
+        assert_eq!(board(&conn).unwrap()[0].status, "");
+        set_status(&conn, id, "doing").unwrap();
+        assert_eq!(board(&conn).unwrap()[0].status, "doing");
+        let imported = add_calendar(&conn, "x", "").unwrap();
+        replace_calendar_events(&conn, imported, &ics::parse("BEGIN:VEVENT\nSUMMARY:Class\nDTSTART:20261201T090000\nEND:VEVENT\n")).unwrap();
+        assert_eq!(board(&conn).unwrap().len(), 1); // imported events are not on the board
     }
 
     #[test]
