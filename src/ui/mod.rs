@@ -11,6 +11,7 @@
 pub mod calendar;
 pub mod dashboard;
 pub mod help;
+pub mod learn;
 pub mod library;
 pub mod practice;
 pub mod progress;
