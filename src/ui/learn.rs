@@ -423,10 +423,10 @@ pub fn build(hub: &Rc<Hub>, window: &adw::ApplicationWindow) -> gtk::Widget {
 
     // ---------- Tabs ----------
     let stack = adw::ViewStack::new();
-    stack.add_titled(&fc_page, Some("cards"), "Flashcards");
-    stack.add_titled(&quiz_page, Some("quiz"), "Quiz");
-    stack.add_titled(&notes_page, Some("notes"), "Notes");
-    stack.add_titled(&ai_page, Some("ai"), "AI helper");
+    stack.add_titled(&fc_page, Some("cards"), "Flashcards").set_icon_name(Some("view-paged-symbolic"));
+    stack.add_titled(&quiz_page, Some("quiz"), "Quiz").set_icon_name(Some("dialog-question-symbolic"));
+    stack.add_titled(&notes_page, Some("notes"), "Notes").set_icon_name(Some("document-edit-symbolic"));
+    stack.add_titled(&ai_page, Some("ai"), "AI helper").set_icon_name(Some("system-search-symbolic"));
     let switcher = adw::ViewSwitcher::builder().stack(&stack).policy(adw::ViewSwitcherPolicy::Wide).build();
 
     let page = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).margin_top(20).margin_bottom(20).margin_start(16).margin_end(16).build();
