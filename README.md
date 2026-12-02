@@ -16,11 +16,12 @@ Molina has a sidebar with these pages (in a small window the sidebar hides behin
 | Page | What you do there |
 | --- | --- |
 | **Dashboard** | Today's minutes vs your goal, streak, passed projects, a weekly chart, what is coming up, and a Start studying button |
-| **Library** | Add books, PDFs and links (choose a file, drag it in, or paste a link). **Study** starts a timer and remembers where you stopped. Save screenshot or video proof |
-| **Calendar** | Your plan. A week of columns in a wide window, coloured day cards in a narrow one. Shows your events, linked calendars, study sessions, projects and reviews |
+| **Library** | Add books, PDFs and links (choose a file, drag it in, or paste a link). **Study > Open and start** opens the book or website and starts the timer. Save screenshot or video proof |
+| **Learn** | StudyFetch-style tools, free: **flashcards** with spaced repetition (SM-2), **quizzes**, **notes**, and an optional **AI helper** that runs on your own computer (Ollama) to make cards, summarize notes and answer questions. Import and export Anki or Quizlet text |
+| **Calendar** | Your plan, organised like Notion: **Week**, **Month** and **Board** (To do / Doing / Done) views. Events have a type, status and notes. Shows linked calendars, study sessions, projects and reviews. Narrow windows show coloured day cards |
 | **Practice** | **New project** gives you a small project for the language you study. Build it, then press **Review** |
 | **Progress** | 14-day chart with your goal line and time per source |
-| **Reports** | Topics you keep failing, typed vs pasted code (VS Code extension), a **repo map** of any public GitHub repo, **Excel** and **PDF** exports |
+| **Reports** | Topics you keep failing, typed vs pasted code (VS Code extension), report integrity, a **repo map** of any public GitHub repo, and exports: **PDF**, **JSON**, **SQL** (signed) and **Excel** |
 | **Settings** | Practice repo or folder, daily goal, reminders, calendars |
 | **Help** | What everything does, how to link Google or Outlook, privacy |
 
@@ -89,6 +90,33 @@ you wrote it yourself. For that, use the VS Code extension below.
 - **Excel** (`.xlsx`): Summary, Sessions, Sources, Assignments, Weak topics, Code check.
 - **PDF**: a short readable summary with your streak, sources and topics to review.
 
+## Signed reports (tamper-evident)
+
+PDF, JSON and SQL exports are **signed**. Each one carries a SHA-256 fingerprint and an HMAC signature made with a secret key in `<data folder>/keys/report.key`.
+- Change even one letter of a JSON or SQL report and **Reports > Verify a report** says MODIFIED.
+- The PDF prints its **Report ID** (the fingerprint) and is saved with a signed JSON copy next to it. A warning line appears on the PDF if any report from the VS Code extension was modified.
+- Reports from the extension are checked when they arrive. Modified or unsigned ones are flagged in Reports and in the Excel "Integrity" sheet.
+- Each report stores the previous report's hash, so removed or reordered reports can be noticed.
+
+Honest limit: anyone who has the key file (anyone with access to your computer) could re-sign a changed report. This catches edits, it is not an unbreakable seal. For a date nobody can change, publish a report's hash (for example in a GitHub commit). Excel files cannot be signed.
+
+## Learn: free StudyFetch-style tools
+
+Researched: StudyFetch, Quizlet, Anki, Knowt, RemNote. Molina keeps the useful, free parts: flashcards with spaced repetition,
+quizzes, notes per source, and AI help. Cloud AI costs money, so the AI helper uses **Ollama** on your own computer instead:
+
+```bash
+curl -fsSL https://ollama.com/install.sh | sh
+ollama pull llama3.2
+```
+
+If Ollama is not installed, everything else works the same. AI can make mistakes: read the cards it makes.
+
+## Not done yet
+
+- Reading PDFs and websites **inside** Molina with automatic page tracking, and tracking which page you are on in a browser. Today Molina opens the source in your own app and tracks your study time; you note where you stopped.
+- Signing in with Google or Microsoft, reading the system calendar.
+
 ## Reminders and notifications
 
 Settings > Reminders and notifications: pick a time (default 20:00). If you have not reached your daily
@@ -147,7 +175,11 @@ src/proofs.rs       screenshots and videos
 src/assignments.rs  practice projects and weak topics
 src/reviewer.rs     GitHub review
 src/inbox.rs        reports from VS Code
-src/reports.rs      Excel and PDF reports
+src/reports.rs      Excel, PDF, JSON and SQL reports
+src/integrity.rs    signatures that detect edited reports
+src/cards.rs        flashcards and spaced repetition
+src/notes.rs        notes per source
+src/ai.rs           optional local AI (Ollama)
 src/config.rs       where the data folder is
 src/calendar.rs     events from every source
 src/ics.rs          reads .ics calendar files

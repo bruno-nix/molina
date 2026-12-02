@@ -183,4 +183,14 @@ mod tests {
         assert_eq!(verify_text(&signed.replace("(1)", "(2)"), &key), Verdict::Modified);
         assert_eq!(verify_text("plain", &key), Verdict::Unsigned);
     }
+
+    /// Checks a report made by the VS Code extension (run by hand:
+    /// MOLINA_CROSS_CHECK=/path/sealed.json cargo test cross_check -- --ignored).
+    #[test]
+    #[ignore]
+    fn cross_check_with_the_extension() {
+        let path = std::env::var("MOLINA_CROSS_CHECK").expect("set MOLINA_CROSS_CHECK");
+        let value: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        assert_eq!(verify(&value, &[0u8; 32]), Verdict::Genuine);
+    }
 }
