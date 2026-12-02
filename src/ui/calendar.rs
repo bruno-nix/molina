@@ -161,7 +161,135 @@ pub fn build(hub: &Rc<Hub>, window: &adw::ApplicationWindow) -> gtk::Widget {
         button.connect_clicked(move |_| add_dialog(&window, &hub, &state.borrow().selected));
     }
 
-    bin.upcast()
+    // ---------------- Month view ----------------
+    let month_title = gtk::Label::builder().halign(gtk::Align::Start).hexpand(true).css_classes(vec!["title-2"]).build();
+    let prev_m = nav_button("left", "Previous month");
+    let next_m = nav_button("right", "Next month");
+    let today_m = gtk::Button::builder().label("Today").css_classes(vec!["pill"]).build();
+    let add_m = gtk::Button::builder().label("Add event").css_classes(vec!["suggested-action", "pill"]).build();
+    let month_top = gtk::Box::builder().spacing(8).build();
+    for w in [month_title.upcast_ref::<gtk::Widget>(), prev_m.upcast_ref(), today_m.upcast_ref(), next_m.upcast_ref(), add_m.upcast_ref()] {
+        month_top.append(w);
+    }
+    let month_grid = gtk::Grid::builder().column_homogeneous(true).column_spacing(6).row_spacing(6).build();
+    let month_card = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(10).css_classes(vec!["molina-card"]).build();
+    month_card.append(&month_top);
+    month_card.append(&gtk::ScrolledWindow::builder().child(&month_grid).vexpand(true).hscrollbar_policy(gtk::PolicyType::Automatic).build());
+    let month_page = gtk::Box::builder().margin_top(16).margin_bottom(16).margin_start(16).margin_end(16).build();
+    month_page.append(&month_card);
+    month_card.set_hexpand(true);
+
+    // ---------------- Board view (like a Notion board) ----------------
+    let board_cols: Vec<(&str, gtk::Box)> = ["todo", "doing", "done"].into_iter().map(|k| (k, gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(8).hexpand(true).valign(gtk::Align::Start).width_request(200).build())).collect();
+    let board_row = gtk::Box::builder().spacing(12).homogeneous(true).build();
+    for (_, col) in &board_cols {
+        board_row.append(&gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(vec!["molina-card"]).build());
+        let _ = col;
+    }
+    // Replace the placeholder cards by real column cards that hold a title + the column box.
+    while let Some(c) = board_row.first_child() {
+        board_row.remove(&c);
+    }
+    let board_titles: Vec<gtk::Label> = ["To do", "Doing", "Done"].iter().map(|t| gtk::Label::builder().label(*t).halign(gtk::Align::Start).css_classes(vec!["card-title"]).build()).collect();
+    for ((_, col), title) in board_cols.iter().zip(&board_titles) {
+        let card = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(8).css_classes(vec!["molina-card"]).valign(gtk::Align::Start).build();
+        card.append(title);
+        card.append(col);
+        board_row.append(&card);
+    }
+    let add_b = gtk::Button::builder().label("Add task").halign(gtk::Align::Start).css_classes(vec!["suggested-action", "pill"]).build();
+    let board_page = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).margin_top(16).margin_bottom(16).margin_start(16).margin_end(16).build();
+    board_page.append(&gtk::Label::builder().label("Your tasks and events. Use the arrows to move them, the tick to finish them.").halign(gtk::Align::Start).css_classes(vec!["dim-label"]).build());
+    board_page.append(&add_b);
+    board_page.append(&gtk::ScrolledWindow::builder().child(&board_row).vexpand(true).hscrollbar_policy(gtk::PolicyType::Automatic).build());
+
+    // ---------------- View switcher: Week | Month | Board ----------------
+    let views = gtk::Stack::builder().hhomogeneous(false).vhomogeneous(false).vexpand(true).build();
+    views.add_named(&bin, Some("week"));
+    views.add_named(&month_page, Some("month"));
+    views.add_named(&board_page, Some("board"));
+    let week_toggle = gtk::ToggleButton::builder().label("Week").active(true).build();
+    let month_toggle = gtk::ToggleButton::builder().label("Month").group(&week_toggle).build();
+    let board_toggle = gtk::ToggleButton::builder().label("Board").group(&week_toggle).build();
+    let switch = gtk::Box::builder().css_classes(vec!["linked"]).halign(gtk::Align::Start).margin_top(12).margin_start(16).build();
+    for t in [&week_toggle, &month_toggle, &board_toggle] {
+        switch.append(t);
+    }
+
+    // Month and board are drawn from the same data, so they follow every change.
+    let draw_extra: Rc<dyn Fn()> = {
+        let (hub, state, week_toggle, month_title, month_grid) = (hub.clone(), state.clone(), week_toggle.clone(), month_title.clone(), month_grid.clone());
+        let board_cols = board_cols.iter().map(|(k, b)| (k.to_string(), b.clone())).collect::<Vec<_>>();
+        let redraw_cell = redraw.clone();
+        Rc::new(move || {
+            let selected = state.borrow().selected.clone();
+            draw_month(&hub, &selected, &month_title, &month_grid, &state, &redraw_cell, &week_toggle);
+            draw_board(&hub, &board_cols);
+        })
+    };
+    draw_extra();
+    hub.listen({
+        let draw_extra = draw_extra.clone();
+        move || draw_extra()
+    });
+    // Switching view first refreshes the month and board, so they are never out of date.
+    for (toggle, name) in [(&week_toggle, "week"), (&month_toggle, "month"), (&board_toggle, "board")] {
+        let (views, draw_extra) = (views.clone(), draw_extra.clone());
+        toggle.connect_toggled(move |t| {
+            if t.is_active() {
+                draw_extra();
+                views.set_visible_child_name(name);
+            }
+        });
+    }
+    for (button, months) in [(&prev_m, -1), (&next_m, 1)] {
+        let (state, redraw, extra) = (state.clone(), redraw.clone(), draw_extra.clone());
+        button.connect_clicked(move |_| {
+            let mut s = state.borrow_mut();
+            if let Some(d) = dates::add_months(&s.selected, months) {
+                s.selected = d;
+            }
+            drop(s);
+            redraw();
+            extra();
+        });
+    }
+    {
+        let (state, redraw, today, extra) = (state.clone(), redraw.clone(), today.clone(), draw_extra.clone());
+        today_m.connect_clicked(move |_| {
+            state.borrow_mut().selected = today.clone();
+            redraw();
+            extra();
+        });
+    }
+    // Redrawing the week also redraws month and board.
+    let redraw_all: Rc<dyn Fn()> = {
+        let (redraw, extra) = (redraw.clone(), draw_extra.clone());
+        Rc::new(move || {
+            redraw();
+            extra();
+        })
+    };
+    for button in [&add_m, &add_b] {
+        let (hub, window, state) = (hub.clone(), window.clone(), state.clone());
+        button.connect_clicked(move |_| add_dialog(&window, &hub, &state.borrow().selected));
+    }
+    month_calendar.connect_day_selected({
+        let (state, redraw_all) = (state.clone(), redraw_all.clone());
+        move |cal| {
+            let d = cal.date();
+            let text = format!("{:04}-{:02}-{:02}", d.year(), d.month(), d.day_of_month());
+            if state.borrow().selected != text {
+                state.borrow_mut().selected = text;
+                redraw_all();
+            }
+        }
+    });
+
+    let page = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
+    page.append(&switch);
+    page.append(&views);
+    page.upcast()
 }
 
 /// A flat round arrow button.
@@ -174,6 +302,9 @@ fn nav_button(icon: &str, tip: &str) -> gtk::Button {
 /// One coloured event box. Your own events get a small delete button.
 fn chip(hub: &Rc<Hub>, e: &calendar::Event) -> gtk::Widget {
     let outer = gtk::Box::builder().spacing(4).css_classes(vec!["chip".to_string(), format!("chip-{}", e.kind)]).build();
+    if e.status == "done" {
+        outer.add_css_class("chip-done");
+    }
     let text = gtk::Box::builder().orientation(gtk::Orientation::Vertical).hexpand(true).build();
     text.append(&gtk::Label::builder().label(&e.title).halign(gtk::Align::Start).xalign(0.0).wrap(true).css_classes(vec!["chip-title"]).build());
     let time = match (e.start.is_empty(), e.end.is_empty()) {
@@ -187,8 +318,18 @@ fn chip(hub: &Rc<Hub>, e: &calendar::Event) -> gtk::Widget {
     }
     outer.append(&text);
 
-    // Only events you created can be deleted (id > 0 and not imported).
+    // Only events you created can be ticked off or deleted (id > 0 and not imported).
     if e.id > 0 && e.kind != "imported" {
+        let tick = gtk::Button::builder().tooltip_text("Done / not done").valign(gtk::Align::Start).css_classes(vec!["flat", "circular"]).build();
+        tick.set_child(Some(&icons::image("check", 12, "#1c2b22")));
+        tick.connect_clicked({
+            let (hub, id, done) = (hub.clone(), e.id, e.status == "done");
+            move |_| {
+                let _ = calendar::set_status(&hub.conn, id, if done { "todo" } else { "done" });
+                hub.changed();
+            }
+        });
+        outer.append(&tick);
         let delete = gtk::Button::builder().tooltip_text("Delete").valign(gtk::Align::Start).css_classes(vec!["flat", "circular"]).build();
         delete.set_child(Some(&icons::image("close", 12, "#1c2b22")));
         let (hub, id) = (hub.clone(), e.id);
@@ -316,9 +457,11 @@ fn add_dialog(window: &adw::ApplicationWindow, hub: &Rc<Hub>, day: &str) {
     let start = adw::EntryRow::builder().title("Start (HH:MM, optional)").build();
     let end = adw::EntryRow::builder().title("End (HH:MM, optional)").build();
     let kind = adw::ComboRow::builder().title("Type").model(&gtk::StringList::new(&["Task", "Study plan", "Event"])).build();
+    let status = adw::ComboRow::builder().title("Status").model(&gtk::StringList::new(&["To do", "Doing", "Done"])).build();
+    let notes = adw::EntryRow::builder().title("Notes (optional)").build();
 
     let group = adw::PreferencesGroup::new();
-    for row in [title.upcast_ref::<gtk::Widget>(), date.upcast_ref(), start.upcast_ref(), end.upcast_ref(), kind.upcast_ref()] {
+    for row in [title.upcast_ref::<gtk::Widget>(), date.upcast_ref(), start.upcast_ref(), end.upcast_ref(), kind.upcast_ref(), status.upcast_ref(), notes.upcast_ref()] {
         group.add(row);
     }
     let message = gtk::Label::builder().css_classes(vec!["error"]).wrap(true).build();
@@ -360,11 +503,106 @@ fn add_dialog(window: &adw::ApplicationWindow, hub: &Rc<Hub>, day: &str) {
                     2 => "event",
                     _ => "task",
                 };
-                let _ = calendar::add_event(&hub.conn, &name, &day, &s, &e, kind_name, "");
+                if let Ok(id) = calendar::add_event(&hub.conn, &name, &day, &s, &e, kind_name, notes.text().trim()) {
+                    let st = ["todo", "doing", "done"][status.selected().min(2) as usize];
+                    let _ = calendar::set_status(&hub.conn, id, st);
+                }
                 hub.changed();
                 dialog.close();
             }
         }
     });
     dialog.present(window);
+}
+
+/// Draws the month grid: weekday names, then six weeks of day cells.
+fn draw_month(
+    hub: &Rc<Hub>,
+    selected: &str,
+    title: &gtk::Label,
+    grid: &gtk::Grid,
+    state: &Rc<RefCell<State>>,
+    redraw: &Rc<dyn Fn()>,
+    week_toggle: &gtk::ToggleButton,
+) {
+    while let Some(child) = grid.first_child() {
+        grid.remove(&child);
+    }
+    let first = dates::month_start(selected).unwrap_or_else(|| selected.to_string());
+    let month_number = dates::month_of(selected).unwrap_or(1);
+    title.set_label(&format!("{} {}", dates::MONTHS[month_number - 1], selected.get(0..4).unwrap_or("")));
+
+    for (i, name) in dates::WEEKDAYS.iter().enumerate() {
+        grid.attach(&gtk::Label::builder().label(&name[..3]).css_classes(vec!["caption", "dim-label"]).build(), i as i32, 0, 1, 1);
+    }
+    let start = dates::week_start(&first).unwrap_or_else(|| first.clone());
+    let end = dates::add_days(&start, 41).unwrap_or_else(|| start.clone());
+    let events = calendar::events_between(&hub.conn, &start, &end).unwrap_or_default();
+    let today = crate::sessions::today(&hub.conn).unwrap_or_default();
+
+    for week in 0..6 {
+        for col in 0..7 {
+            let day = dates::add_days(&start, week * 7 + col).unwrap_or_default();
+            let inside = dates::month_of(&day) == Some(month_number);
+            let cell = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).width_request(88).height_request(84).build();
+            let number = gtk::Label::builder().label(&dates::day_of(&day).unwrap_or(0).to_string()).halign(gtk::Align::Start).css_classes(vec!["caption"]).build();
+            if day == today {
+                number.add_css_class("today-pill");
+            }
+            if !inside {
+                cell.set_opacity(0.45);
+            }
+            cell.append(&number);
+            let todays: Vec<&calendar::Event> = events.iter().filter(|e| e.day == day).collect();
+            for e in todays.iter().take(3) {
+                cell.append(&gtk::Label::builder().label(&e.title).halign(gtk::Align::Fill).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(14).css_classes(vec!["chip".to_string(), "chip-mini".to_string(), format!("chip-{}", e.kind)]).build());
+            }
+            if todays.len() > 3 {
+                cell.append(&gtk::Label::builder().label(&format!("+{} more", todays.len() - 3)).halign(gtk::Align::Start).css_classes(vec!["caption", "dim-label"]).build());
+            }
+            let button = gtk::Button::builder().child(&cell).css_classes(vec!["flat".to_string()]).build();
+            let (state, redraw, week_toggle, day) = (state.clone(), redraw.clone(), week_toggle.clone(), day.clone());
+            button.connect_clicked(move |_| {
+                state.borrow_mut().selected = day.clone();
+                redraw();
+                week_toggle.set_active(true); // jump to the week of that day
+            });
+            grid.attach(&button, col as i32, 1 + week as i32, 1, 1);
+        }
+    }
+}
+
+/// Fills the three board columns from your own events.
+fn draw_board(hub: &Rc<Hub>, columns: &[(String, gtk::Box)]) {
+    for (_, col) in columns {
+        clear(col);
+    }
+    let order = ["todo", "doing", "done"];
+    for e in calendar::board(&hub.conn).unwrap_or_default() {
+        let status = if e.status.is_empty() { "todo".to_string() } else { e.status.clone() };
+        let Some(at) = order.iter().position(|s| *s == status) else { continue };
+        let card = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(4).build();
+        card.append(&chip(hub, &e));
+        let when = gtk::Label::builder().label(&dates::pretty_day(&e.day)).halign(gtk::Align::Start).css_classes(vec!["caption", "dim-label"]).build();
+        let moves = gtk::Box::builder().spacing(4).build();
+        moves.append(&when);
+        moves.append(&gtk::Box::builder().hexpand(true).build());
+        for (target, icon, tip) in [(at as i32 - 1, "left", "Move back"), (at as i32 + 1, "right", "Move forward")] {
+            if target < 0 || target > 2 {
+                continue;
+            }
+            let b = gtk::Button::builder().tooltip_text(tip).css_classes(vec!["flat", "circular"]).build();
+            b.set_child(Some(&icons::image(icon, 12, "#2e9e62")));
+            let (hub, id, new_status) = (hub.clone(), e.id, order[target as usize]);
+            b.connect_clicked(move |_| {
+                let _ = calendar::set_status(&hub.conn, id, new_status);
+                hub.changed();
+            });
+            moves.append(&b);
+        }
+        card.append(&moves);
+        if let Some((_, col)) = columns.get(at) {
+            col.append(&card);
+        }
+    }
 }

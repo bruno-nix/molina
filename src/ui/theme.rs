@@ -47,6 +47,10 @@ list.nav-list row:hover:not(:selected) { background: alpha(currentColor, 0.06); 
 .day-big { font-size: 38px; font-weight: 800; line-height: 1; }
 .legend-dot { border-radius: 999px; min-width: 10px; min-height: 10px; }
 
+.chip-mini { padding: 1px 6px; border-radius: 8px; font-size: 11px; }
+.chip-done .chip-title { text-decoration: line-through; opacity: 0.55; }
+.today-pill { background: #14532d; color: #ffffff; border-radius: 999px; padding: 0 7px; font-weight: 700; }
+
 /* ---------- misc ---------- */
 .pill { border-radius: 999px; }
 levelbar trough, levelbar block { border-radius: 999px; }

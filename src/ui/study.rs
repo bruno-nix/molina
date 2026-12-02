@@ -41,8 +41,13 @@ pub fn show(hub: &Rc<Hub>, window: &adw::ApplicationWindow, source: &Source) {
         .css_classes(vec!["destructive-action", "pill"])
         .build();
     let start_row = gtk::Box::builder().spacing(12).halign(gtk::Align::Center).build();
+    // "Open and start" opens the book or website and starts the timer in one click.
+    let open_start = gtk::Button::builder().label("Open and start").css_classes(vec!["suggested-action", "pill"]).build();
+    start.set_label("Timer only");
+    start.remove_css_class("suggested-action");
     start_row.append(&cancel);
     start_row.append(&start);
+    start_row.append(&open_start);
     let finish = gtk::Button::builder()
         .label("Finish")
         .halign(gtk::Align::Center)
@@ -115,6 +120,19 @@ pub fn show(hub: &Rc<Hub>, window: &adw::ApplicationWindow, source: &Source) {
             }
         });
     }
+
+    // --- Open the source, then start the timer ---
+    open_start.connect_clicked({
+        let (window, start, location) = (window.clone(), start.clone(), source.location.clone());
+        move |_| {
+            if location.starts_with("http://") || location.starts_with("https://") {
+                gtk::UriLauncher::new(&location).launch(Some(&window), gio::Cancellable::NONE, |_| {});
+            } else if std::path::Path::new(&location).exists() {
+                gtk::FileLauncher::new(Some(&gio::File::for_path(&location))).launch(Some(&window), gio::Cancellable::NONE, |_| {});
+            }
+            start.emit_clicked();
+        }
+    });
 
     // --- Cancel (only before you start) ---
     cancel.connect_clicked({

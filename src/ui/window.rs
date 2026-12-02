@@ -7,7 +7,7 @@
 //! Timers in this file: import extension reports (20 s), reminders (60 s),
 //! calendar sync (30 min). It also writes state.json for the VS Code extension.
 
-use super::{calendar as calendar_page, dashboard, help, library, practice, progress, reports, settings as settings_page, setup, theme};
+use super::{calendar as calendar_page, dashboard, help, learn, library, practice, progress, reports, settings as settings_page, setup, theme};
 use crate::{db, hub::Hub, icons, inbox, reminders, sessions, settings, state};
 use adw::prelude::*;
 use gtk4 as gtk;
@@ -17,9 +17,10 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 /// (page id, label, icon)
-const MENU: [(&str, &str, &str); 6] = [
+const MENU: [(&str, &str, &str); 7] = [
     ("dashboard", "Dashboard", "dashboard"),
     ("library", "Library", "library"),
+    ("learn", "Learn", "cards"),
     ("calendar", "Calendar", "calendar"),
     ("practice", "Practice", "practice"),
     ("progress", "Progress", "progress"),
@@ -90,6 +91,7 @@ pub fn build(app: &adw::Application, hub: Rc<Hub>) {
     let stack = adw::ViewStack::new();
     stack.add_named(&dashboard::build(&hub, &window, goto.clone()), Some("dashboard"));
     stack.add_named(&library::build(&hub, &window), Some("library"));
+    stack.add_named(&learn::build(&hub, &window), Some("learn"));
     stack.add_named(&calendar_page::build(&hub, &window), Some("calendar"));
     stack.add_named(&practice::build(&hub), Some("practice"));
     stack.add_named(&progress::build(&hub), Some("progress"));
