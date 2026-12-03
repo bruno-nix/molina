@@ -187,6 +187,57 @@ fn create_base_tables(conn: &Connection) -> Result<()> {
             received_at TEXT NOT NULL DEFAULT (datetime('now'))
         );
 
+        -- AI helper: how much of each provider you used today.
+        CREATE TABLE IF NOT EXISTS ai_usage (
+            provider      TEXT NOT NULL,
+            day           TEXT NOT NULL,
+            requests      INTEGER NOT NULL DEFAULT 0,
+            tokens        INTEGER NOT NULL DEFAULT 0,
+            rem_requests  INTEGER,                    -- remaining, as the provider told us
+            rem_tokens    INTEGER,
+            PRIMARY KEY (provider, day)
+        );
+
+        -- Providers you added yourself (any OpenAI-compatible address).
+        CREATE TABLE IF NOT EXISTS ai_custom (
+            id             TEXT PRIMARY KEY,
+            name           TEXT NOT NULL,
+            base_url       TEXT NOT NULL,
+            model          TEXT NOT NULL,
+            unlimited      INTEGER NOT NULL DEFAULT 0,
+            daily_requests INTEGER
+        );
+
+        -- Chats and their messages (the history stays here, so you can switch AI mid-chat).
+        CREATE TABLE IF NOT EXISTS chats (
+            id         INTEGER PRIMARY KEY,
+            title      TEXT NOT NULL,
+            skill      TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+        CREATE TABLE IF NOT EXISTS messages (
+            id         INTEGER PRIMARY KEY,
+            chat_id    INTEGER NOT NULL,
+            role       TEXT NOT NULL,                 -- 'user' or 'assistant'
+            content    TEXT NOT NULL,
+            provider   TEXT NOT NULL DEFAULT '',
+            model      TEXT NOT NULL DEFAULT '',
+            tokens     INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+
+        -- Skills (saved instructions) and memory (facts the AI should remember about you).
+        CREATE TABLE IF NOT EXISTS ai_skills (
+            id     INTEGER PRIMARY KEY,
+            name   TEXT NOT NULL UNIQUE,
+            prompt TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS ai_memory (
+            id         INTEGER PRIMARY KEY,
+            fact       TEXT NOT NULL,
+            created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+
         CREATE TABLE IF NOT EXISTS settings (
             key   TEXT PRIMARY KEY,
             value TEXT NOT NULL
@@ -214,6 +265,6 @@ mod tests {
                 |row| row.get(0),
             )
             .unwrap();
-        assert_eq!(count, 13);
+        assert_eq!(count, 19);
     }
 }

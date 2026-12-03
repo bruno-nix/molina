@@ -7,6 +7,9 @@
 //! The other files are "modules". `mod x;` tells Rust to include x.rs.
 
 mod ai;
+mod ai_providers;
+mod aihub;
+mod chats;
 mod assignments; // practice projects
 mod calendar;
 mod cards; // events: yours, linked calendars, sessions, projects
@@ -25,7 +28,8 @@ mod proofs; // screenshots and videos
 mod reminders; // when to remind you
 mod repomap; // structure of a GitHub repo
 mod reports; // Excel and PDF reports
-mod reviewer; // checks your practice project
+mod reviewer;
+mod secrets; // checks your practice project
 mod sessions; // timers and streaks
 mod settings; // saved settings
 mod sources; // books, PDFs, links
