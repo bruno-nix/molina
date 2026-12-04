@@ -348,29 +348,36 @@ pub fn build(hub: &Rc<Hub>, window: &adw::ApplicationWindow) -> gtk::Widget {
     ai_buttons.append(&make_cards);
     ai_buttons.append(&summarize);
     let ai_page = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).margin_top(12).build();
-    ai_page.append(&gtk::Label::builder().label("Free and private: these helpers use Ollama running on your computer. Install: curl -fsSL https://ollama.com/install.sh | sh  then: ollama pull llama3.2").wrap(true).halign(gtk::Align::Start).xalign(0.0).selectable(true).css_classes(vec!["dim-label"]).build());
+    ai_page.append(&gtk::Label::builder().label("These helpers use the free AI providers you set up in Settings > AI providers (nothing runs on your laptop). Only the notes you choose are sent.").wrap(true).halign(gtk::Align::Start).xalign(0.0).selectable(true).css_classes(vec!["dim-label"]).build());
     for w in [ai_buttons.upcast_ref::<gtk::Widget>(), q_group.upcast_ref(), ai_status.upcast_ref(), ai_out.upcast_ref()] {
         ai_page.append(w);
     }
 
-    // Runs the model in the background, then calls `done` with the answer.
+    // Runs the AI (with automatic fallback) in the background, then calls `done` with the answer.
     let run_ai: Rc<dyn Fn(String, Box<dyn Fn(String)>)> = {
         let (hub, ai_status) = (hub.clone(), ai_status.clone());
         Rc::new(move |prompt: String, done: Box<dyn Fn(String)>| {
-            let url = settings::get(&hub.conn, "ai_url").ok().flatten().unwrap_or_else(|| ai::DEFAULT_URL.to_string());
-            let model = settings::get(&hub.conn, "ai_model").ok().flatten().unwrap_or_else(|| ai::DEFAULT_MODEL.to_string());
-            ai_status.set_label("Thinking... (this can take a minute on a slow computer)");
+            let Some(first) = super::ai_util::selected_target(&hub) else {
+                ai_status.set_label("No AI is set up yet. Open Settings > AI providers and paste a free API key.");
+                return;
+            };
+            ai_status.set_label("Thinking...");
+            let request = super::ai_util::Request {
+                system: "You help a student learn to code. Follow the requested format exactly.".to_string(),
+                history: vec![],
+                user_text: prompt,
+                images: vec![],
+                first,
+                fallback: settings::get_bool(&hub.conn, "ai_fallback_on", true),
+            };
             let ai_status = ai_status.clone();
-            glib::spawn_future_local(async move {
-                match gio::spawn_blocking(move || ai::ask(&url, &model, &prompt)).await {
-                    Ok(Ok(answer)) => {
-                        ai_status.set_label("");
-                        done(answer);
-                    }
-                    Ok(Err(message)) => ai_status.set_label(&message),
-                    Err(_) => ai_status.set_label("Something went wrong."),
+            super::ai_util::run(&hub, request, Box::new(move |result| match result {
+                Ok(answer) => {
+                    ai_status.set_label(&answer.notes.join(" "));
+                    done(answer.text);
                 }
-            });
+                Err(message) => ai_status.set_label(&message),
+            }));
         })
     };
     let notes_text = {

@@ -4,7 +4,8 @@
 //! everything you set up first can be changed here later.
 //! Every change is saved right away in the database.
 
-use crate::{calendar, db, hub::Hub, ics, icons, settings};
+use crate::{aihub, calendar, db, hub::Hub, ics, icons, secrets, settings};
+use super::ai_util;
 use adw::prelude::*;
 use gtk4 as gtk;
 use gtk::{gio, glib};
@@ -280,9 +281,163 @@ pub fn calendar_group(hub: &Rc<Hub>, window: &adw::ApplicationWindow) -> adw::Pr
     group
 }
 
+/// How Molina looks and behaves: menu position, how books open.
+pub fn behaviour_group(hub: &Rc<Hub>) -> adw::PreferencesGroup {
+    let group = adw::PreferencesGroup::builder().title("Layout and reading").build();
+
+    let menu = adw::ComboRow::builder().title("Menu position").subtitle("A bar at the top shows more content and is easier on a touch screen.").model(&gtk::StringList::new(&["Side bar on the left", "Bar at the top"])).build();
+    menu.set_selected(if settings::get(&hub.conn, "nav_layout").ok().flatten().as_deref() == Some("top") { 1 } else { 0 });
+    menu.connect_selected_notify({
+        let hub = hub.clone();
+        move |row| {
+            let _ = settings::set(&hub.conn, "nav_layout", if row.selected() == 1 { "top" } else { "sidebar" });
+            hub.changed();
+        }
+    });
+
+    let open = adw::ComboRow::builder().title("When I open a book").subtitle("Molina's viewer saves your page by itself. PDFs and text files only; websites open in your browser.").model(&gtk::StringList::new(&["Ask me every time", "Use Molina's viewer", "Use another app"])).build();
+    open.set_selected(match settings::get(&hub.conn, "open_mode").ok().flatten().as_deref() { Some("internal") => 1, Some("external") => 2, _ => 0 });
+    open.connect_selected_notify({
+        let hub = hub.clone();
+        move |row| {
+            let _ = settings::set(&hub.conn, "open_mode", ["ask", "internal", "external"][row.selected().min(2) as usize]);
+        }
+    });
+    group.add(&menu);
+    group.add(&open);
+    group
+}
+
+/// AI providers: paste a key, see what is left, add your own provider.
+pub fn ai_group(hub: &Rc<Hub>, window: &adw::ApplicationWindow) -> adw::PreferencesGroup {
+    let group = adw::PreferencesGroup::builder()
+        .title("AI providers")
+        .description(
+            "Free AI services that run on their servers (not on your laptop). Paste a free key for any you like. \
+             Keys are stored in your system keyring (or a private file) and never leave your computer except to the provider you choose. \
+             Free tiers have daily limits that change; Molina shows an estimate and continues with the next AI when one runs out.",
+        )
+        .build();
+    let subtitles: Rc<RefCell<Vec<(adw::ExpanderRow, String)>>> = Rc::new(RefCell::new(Vec::new()));
+
+    for p in aihub::providers(&hub.conn) {
+        let row = adw::ExpanderRow::builder().title(glib::markup_escape_text(&p.name)).build();
+        subtitles.borrow_mut().push((row.clone(), p.id.clone()));
+
+        let note = adw::ActionRow::builder().title("About").subtitle(glib::markup_escape_text(&p.note)).subtitle_lines(0).build();
+        row.add_row(&note);
+
+        let key = adw::PasswordEntryRow::builder().title("API key (paste it and press the tick)").show_apply_button(true).build();
+        key.connect_apply({
+            let (hub, id) = (hub.clone(), p.id.clone());
+            move |entry| {
+                let text = entry.text().trim().to_string();
+                if text.is_empty() {
+                    return;
+                }
+                match secrets::store(&secrets::base_dir(), &id, &text, true) {
+                    Ok(_) => {
+                        entry.set_text(""); // do not keep the key on screen
+                        hub.changed();
+                    }
+                    Err(e) => entry.set_title(&format!("Could not save: {e}")),
+                }
+            }
+        });
+        row.add_row(&key);
+
+        let tools = adw::ActionRow::builder().title("Key").build();
+        if !p.signup.is_empty() {
+            let get = gtk::Button::builder().label("Get a free key").valign(gtk::Align::Center).build();
+            get.connect_clicked({
+                let (window, url) = (window.clone(), p.signup.clone());
+                move |_| gtk::UriLauncher::new(&url).launch(Some(&window), gio::Cancellable::NONE, |_| {})
+            });
+            tools.add_suffix(&get);
+        }
+        let remove = gtk::Button::builder().label("Remove key").valign(gtk::Align::Center).css_classes(vec!["destructive-action".to_string()]).build();
+        remove.connect_clicked({
+            let (hub, id, custom) = (hub.clone(), p.id.clone(), p.custom);
+            move |_| {
+                secrets::delete(&secrets::base_dir(), &id, true);
+                if custom {
+                    let _ = aihub::remove_custom(&hub.conn, &id);
+                }
+                hub.changed();
+            }
+        });
+        tools.add_suffix(&remove);
+        row.add_row(&tools);
+        group.add(&row);
+    }
+
+    // Subtitles show the key state and what is left today.
+    let refresh: Rc<dyn Fn()> = {
+        let (hub, subtitles) = (hub.clone(), subtitles.clone());
+        Rc::new(move || {
+            for p in aihub::providers(&hub.conn) {
+                if let Some((row, _)) = subtitles.borrow().iter().find(|(_, id)| *id == p.id) {
+                    let state = if ai_util::has_key(&p.id) { "Key saved" } else { "No key yet" };
+                    row.set_subtitle(&glib::markup_escape_text(&format!("{state} · {}", aihub::usage_label(&hub.conn, &p))));
+                }
+            }
+        })
+    };
+    refresh();
+    hub.listen({
+        let refresh = refresh.clone();
+        move || refresh()
+    });
+
+    // Add your own provider (any OpenAI-compatible address).
+    let name = adw::EntryRow::builder().title("Your provider: name").build();
+    let url = adw::EntryRow::builder().title("Address, for example https://api.example.com/v1").build();
+    let model = adw::EntryRow::builder().title("Model name").build();
+    let key = adw::PasswordEntryRow::builder().title("API key").build();
+    let unlimited = adw::SwitchRow::builder().title("This one has no usage limit").subtitle("Shows the ∞ Unlimited badge. Only turn it on if that is true (for example your own server).").build();
+    let add = gtk::Button::builder().label("Add provider").halign(gtk::Align::Start).css_classes(vec!["pill".to_string()]).build();
+    let status = gtk::Label::builder().halign(gtk::Align::Start).wrap(true).css_classes(vec!["dim-label".to_string()]).build();
+    add.connect_clicked({
+        let (hub, name, url, model, key, unlimited, status) = (hub.clone(), name.clone(), url.clone(), model.clone(), key.clone(), unlimited.clone(), status.clone());
+        move |_| {
+            match aihub::add_custom(&hub.conn, name.text().trim(), url.text().trim(), model.text().trim(), unlimited.is_active(), None) {
+                Ok(()) => {
+                    let id: String = name.text().to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+                    if !key.text().trim().is_empty() {
+                        let _ = secrets::store(&secrets::base_dir(), &format!("custom-{id}"), key.text().trim(), true);
+                    }
+                    for e in [&name, &url, &model] {
+                        e.set_text("");
+                    }
+                    key.set_text("");
+                    status.set_label("Added. Restart Molina to see it in the list above; it is already usable in Chat.");
+                    hub.changed();
+                }
+                Err(e) => status.set_label(&e),
+            }
+        }
+    });
+    let extra = adw::ExpanderRow::builder().title("Add your own provider").subtitle("Any service that uses the OpenAI format").build();
+    for w in [name.upcast_ref::<gtk::Widget>(), url.upcast_ref(), model.upcast_ref(), key.upcast_ref(), unlimited.upcast_ref()] {
+        extra.add_row(w);
+    }
+    let add_row = adw::ActionRow::builder().build();
+    add_row.add_suffix(&add);
+    extra.add_row(&add_row);
+    extra.add_row(&adw::ActionRow::builder().child(&status).build());
+    group.add(&extra);
+
+    // Fallback order.
+    let order = setting_entry(hub, "Order to try when one runs out (provider ids, e.g. groq,cerebras,google)", "ai_fallback", settings::get(&hub.conn, "ai_fallback").ok().flatten().unwrap_or_default());
+    group.add(&order);
+    group
+}
+
 /// Builds the Settings page.
 pub fn build(hub: &Rc<Hub>, app: &adw::Application, window: &adw::ApplicationWindow) -> gtk::Widget {
     let page = adw::PreferencesPage::new();
+    page.add(&behaviour_group(hub));
+    page.add(&ai_group(hub, window));
     page.add(&practice_group(hub, window));
     page.add(&goal_group(hub));
     page.add(&reminder_group(hub, app));

@@ -41,6 +41,11 @@ pub fn host_command(program: &str) -> Command {
     }
 }
 
+/// A project folder is one plain name (no path tricks).
+pub fn safe_folder_name(name: &str) -> bool {
+    !name.is_empty() && name != "." && !name.contains(['/', '\\', '\0']) && !name.contains("..")
+}
+
 /// Returns the required words that are missing from your code.
 pub fn missing_words(code: &str, required: &str) -> Vec<String> {
     required
@@ -112,7 +117,10 @@ pub fn review(target: &Target, a: &Assignment, flagged_lines: i64) -> Outcome {
         }
     };
 
-    // 2. Does the folder exist?
+    // 2. Does the folder exist? (The folder name must be a plain name: no "..", no slashes.)
+    if !safe_folder_name(&a.folder) {
+        return Outcome { passed: false, notes: "This project has an invalid folder name.".to_string() };
+    }
     let folder = root.join(&a.folder);
     if !folder.is_dir() {
         if downloaded {
@@ -173,6 +181,14 @@ pub fn review(target: &Target, a: &Assignment, flagged_lines: i64) -> Outcome {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn folder_names_cannot_escape() {
+        assert!(safe_folder_name("001-add-two-numbers"));
+        for bad in ["", "..", "../x", "a/b", "/etc", "a\\b"] {
+            assert!(!safe_folder_name(bad), "{bad}");
+        }
+    }
 
     #[test]
     fn finds_missing_words() {

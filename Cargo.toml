@@ -12,7 +12,7 @@ gtk4 = { version = "0.8", features = ["v4_10"] }
 hex = "0.4.3"
 hmac = "0.13.0"
 libadwaita = { version = "0.6", features = ["v1_5"] }
-poppler-rs = "0.25.0"
+poppler-rs = "0.23"
 # rusqlite = talks to SQLite, our small and fast local database.
 # "bundled" means SQLite is compiled into Molina, nothing to install.
 rusqlite = { version = "0.31", features = ["bundled"] }

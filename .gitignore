@@ -2,3 +2,10 @@ target/
 *.rpm
 *.AppImage
 .flatpak-builder/
+# never commit secrets or personal data
+*.key
+secrets/
+keys/
+*.db
+state.json
+.env

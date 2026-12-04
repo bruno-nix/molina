@@ -1,35 +1,8 @@
-//! ai.rs - optional AI helpers that run on YOUR computer (free).
+//! ai.rs - prompts and answer readers for the AI helpers.
 //!
-//! StudyFetch uses a paid cloud AI. Molina can use Ollama instead: a free
-//! program that runs a language model locally, so nothing leaves your
-//! computer and nothing costs money.
-//!   Install:  curl -fsSL https://ollama.com/install.sh | sh
-//!   Model:    ollama pull llama3.2
-//! If Ollama is not running, the rest of Molina works the same.
-
-use crate::reviewer::host_command;
-use serde_json::{json, Value};
-
-/// Default address of Ollama and default model.
-pub const DEFAULT_URL: &str = "http://localhost:11434";
-pub const DEFAULT_MODEL: &str = "llama3.2";
-
-/// Asks the model something and returns its answer. Run this in a background thread.
-pub fn ask(url: &str, model: &str, prompt: &str) -> Result<String, String> {
-    let body = json!({ "model": model, "prompt": prompt, "stream": false }).to_string();
-    let out = host_command("curl")
-        .args(["-sS", "--max-time", "180", "-H", "Content-Type: application/json", "-d", &body, &format!("{}/api/generate", url.trim_end_matches('/'))])
-        .output()
-        .map_err(|_| "Could not run curl.".to_string())?;
-    if !out.status.success() {
-        return Err("Could not reach Ollama. Is it running? (ollama serve)".to_string());
-    }
-    let value: Value = serde_json::from_slice(&out.stdout).map_err(|_| "Ollama sent an answer Molina could not read.".to_string())?;
-    if let Some(error) = value.get("error").and_then(|e| e.as_str()) {
-        return Err(format!("Ollama says: {error}. Try: ollama pull {model}"));
-    }
-    value.get("response").and_then(|r| r.as_str()).map(|s| s.trim().to_string()).ok_or_else(|| "Ollama sent an empty answer.".to_string())
-}
+//! The AI itself is called through aihub.rs (hosted providers with API keys).
+//! Nothing runs on your laptop. This file only builds the prompts and reads
+//! the answers.
 
 /// The prompt that asks for flashcards from your notes.
 pub fn cards_prompt(notes: &str, count: usize) -> String {

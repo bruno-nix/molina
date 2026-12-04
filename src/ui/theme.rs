@@ -30,6 +30,9 @@ list.nav-list row { border-radius: 12px; margin: 2px 8px; padding: 2px 4px; bord
 list.nav-list row:selected { background: alpha(#1f7a4a, 0.14); border-left-color: #1f7a4a; font-weight: 700; }
 list.nav-list row:hover:not(:selected) { background: alpha(currentColor, 0.06); }
 
+.top-nav-button { border-radius: 14px; padding: 10px 14px; min-height: 40px; }
+.top-nav-button:checked { background: alpha(#1f7a4a, 0.18); font-weight: 700; }
+
 /* ---------- calendar ---------- */
 .chip { border-radius: 14px; padding: 6px 8px; color: #1c2b22; }
 .chip-study    { background: #cfeedd; }

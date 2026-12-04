@@ -49,8 +49,12 @@ pub fn load_key(data_dir: &Path) -> Vec<u8> {
         use std::io::Read;
         let _ = f.read_exact(&mut bytes);
     }
-    let _ = std::fs::create_dir_all(file.parent().unwrap_or(Path::new(".")));
+    use std::os::unix::fs::PermissionsExt;
+    let dir = file.parent().unwrap_or(Path::new("."));
+    let _ = std::fs::create_dir_all(dir);
+    let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
     let _ = std::fs::write(&file, hex::encode(bytes));
+    let _ = std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600));
     bytes.to_vec()
 }
 

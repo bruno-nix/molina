@@ -4,7 +4,7 @@
 //! where you stopped. If you close the dialog while the timer is running,
 //! the session is still saved, so you never lose study time.
 
-use crate::{hub::Hub, progress, proofs, sessions, sources::Source};
+use crate::{hub::Hub, progress, proofs, sessions, settings, sources::Source};
 use adw::prelude::*;
 use gtk4 as gtk;
 use gtk::{gio, glib};
@@ -84,11 +84,14 @@ pub fn show(hub: &Rc<Hub>, window: &adw::ApplicationWindow, source: &Source) {
         content.append(w);
     }
 
+    let dialog_cell: Rc<RefCell<Option<adw::Dialog>>> = Rc::new(RefCell::new(None));
     let dialog = adw::Dialog::builder()
         .title("Study")
         .content_width(440)
         .child(&content)
         .build();
+
+    *dialog_cell.borrow_mut() = Some(dialog.clone());
 
     // The id of the running session (None = not running).
     let session: Rc<Cell<Option<i64>>> = Rc::new(Cell::new(None));
@@ -121,16 +124,67 @@ pub fn show(hub: &Rc<Hub>, window: &adw::ApplicationWindow, source: &Source) {
         });
     }
 
-    // --- Open the source, then start the timer ---
+    // --- Open the source (in Molina's viewer or another app), then start the timer ---
     open_start.connect_clicked({
-        let (window, start, location) = (window.clone(), start.clone(), source.location.clone());
+        let (hub, window, start, source, dialog_cell) = (hub.clone(), window.clone(), start.clone(), source.clone(), dialog_cell.clone());
         move |_| {
-            if location.starts_with("http://") || location.starts_with("https://") {
-                gtk::UriLauncher::new(&location).launch(Some(&window), gio::Cancellable::NONE, |_| {});
-            } else if std::path::Path::new(&location).exists() {
-                gtk::FileLauncher::new(Some(&gio::File::for_path(&location))).launch(Some(&window), gio::Cancellable::NONE, |_| {});
+            let is_link = source.location.starts_with("http://") || source.location.starts_with("https://");
+            let can_view = !is_link && super::viewer::supports(&source.location);
+            let mode = settings::get(&hub.conn, "open_mode").ok().flatten().unwrap_or_else(|| "ask".to_string());
+            let open_external = {
+                let (window, location) = (window.clone(), source.location.clone());
+                move || {
+                    if location.starts_with("http://") || location.starts_with("https://") {
+                        gtk::UriLauncher::new(&location).launch(Some(&window), gio::Cancellable::NONE, |_| {});
+                    } else if std::path::Path::new(&location).exists() {
+                        gtk::FileLauncher::new(Some(&gio::File::for_path(&location))).launch(Some(&window), gio::Cancellable::NONE, |_| {});
+                    }
+                }
+            };
+            // Websites open in your browser for now (an in-app web viewer is planned).
+            if !can_view || mode == "external" {
+                open_external();
+                start.emit_clicked();
+                return;
             }
-            start.emit_clicked();
+            let open_internal = {
+                let (hub, window, source, dialog_cell) = (hub.clone(), window.clone(), source.clone(), dialog_cell.clone());
+                move || {
+                    // Molina's viewer runs its own timer and saves the page, so close this dialog.
+                    if super::viewer::open(&hub, &window, &source) {
+                        if let Some(d) = dialog_cell.borrow().as_ref() {
+                            d.close();
+                        }
+                    }
+                }
+            };
+            if mode == "internal" {
+                open_internal();
+                return;
+            }
+            // Ask how to open it.
+            let alert = adw::AlertDialog::new(Some("How do you want to open it?"), Some("Molina's viewer remembers your page by itself and keeps the timer. Another app is fine too."));
+            alert.add_responses(&[("cancel", "Cancel"), ("external", "Another app"), ("molina", "Molina viewer")]);
+            alert.set_response_appearance("molina", adw::ResponseAppearance::Suggested);
+            alert.set_default_response(Some("molina"));
+            let remember = gtk::CheckButton::with_label("Remember my choice (change it in Settings)");
+            alert.set_extra_child(Some(&remember));
+            let (hub, start) = (hub.clone(), start.clone());
+            alert.choose(&window, gio::Cancellable::NONE, move |response| {
+                let choice = response.to_string();
+                if choice == "cancel" {
+                    return;
+                }
+                if remember.is_active() {
+                    let _ = settings::set(&hub.conn, "open_mode", if choice == "molina" { "internal" } else { "external" });
+                }
+                if choice == "molina" {
+                    open_internal();
+                } else {
+                    open_external();
+                    start.emit_clicked();
+                }
+            });
         }
     });
 

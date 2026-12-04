@@ -8,7 +8,7 @@
 //!   - review results ("review")
 //! Linking Google or Outlook works through their ICS link (see ics.rs).
 
-use crate::{dates, ics, reviewer::host_command};
+use crate::{dates, ics};
 use rusqlite::{params, Connection, Result};
 
 /// One thing on the calendar.
@@ -137,20 +137,18 @@ pub fn replace_calendar_events(conn: &Connection, calendar_id: i64, events: &[ic
 }
 
 /// Downloads a calendar link. Run this in a background thread.
-/// "webcal://" links are the same as "https://" ones.
+/// "webcal://" links are the same as "https://" ones. Only http(s) is allowed,
+/// the download is limited to 5 MB and 25 seconds.
 pub fn fetch(url: &str) -> Result<String, String> {
+    use std::io::Read;
     let url = url.trim().replacen("webcal://", "https://", 1);
     if !(url.starts_with("https://") || url.starts_with("http://")) {
         return Err("The link must start with https:// or webcal://".to_string());
     }
-    let out = host_command("curl")
-        .args(["-fsSL", "--max-time", "25", &url])
-        .output()
-        .map_err(|_| "Molina could not run curl to download the calendar.".to_string())?;
-    if !out.status.success() {
-        return Err("Could not download the calendar. Check the link.".to_string());
-    }
-    let text = String::from_utf8_lossy(&out.stdout).to_string();
+    let agent = ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(25)).build();
+    let response = agent.get(&url).call().map_err(|_| "Could not download the calendar. Check the link.".to_string())?;
+    let mut text = String::new();
+    response.into_reader().take(5_000_000).read_to_string(&mut text).map_err(|_| "The calendar could not be read.".to_string())?;
     if !text.contains("BEGIN:VCALENDAR") {
         return Err("That link did not return a calendar file (.ics).".to_string());
     }

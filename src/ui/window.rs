@@ -7,7 +7,7 @@
 //! Timers in this file: import extension reports (20 s), reminders (60 s),
 //! calendar sync (30 min). It also writes state.json for the VS Code extension.
 
-use super::{calendar as calendar_page, dashboard, help, learn, library, practice, progress, reports, settings as settings_page, setup, theme};
+use super::{calendar as calendar_page, chat, dashboard, help, learn, library, practice, progress, reports, settings as settings_page, setup, theme};
 use crate::{db, hub::Hub, icons, inbox, reminders, sessions, settings, state};
 use adw::prelude::*;
 use gtk4 as gtk;
@@ -17,10 +17,11 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 /// (page id, label, icon)
-const MENU: [(&str, &str, &str); 7] = [
+const MENU: [(&str, &str, &str); 8] = [
     ("dashboard", "Dashboard", "dashboard"),
     ("library", "Library", "library"),
     ("learn", "Learn", "cards"),
+    ("chat", "Chat", "chat"),
     ("calendar", "Calendar", "calendar"),
     ("practice", "Practice", "practice"),
     ("progress", "Progress", "progress"),
@@ -92,6 +93,7 @@ pub fn build(app: &adw::Application, hub: Rc<Hub>) {
     stack.add_named(&dashboard::build(&hub, &window, goto.clone()), Some("dashboard"));
     stack.add_named(&library::build(&hub, &window), Some("library"));
     stack.add_named(&learn::build(&hub, &window), Some("learn"));
+    stack.add_named(&chat::build(&hub, &window), Some("chat"));
     stack.add_named(&calendar_page::build(&hub, &window), Some("calendar"));
     stack.add_named(&practice::build(&hub), Some("practice"));
     stack.add_named(&progress::build(&hub), Some("progress"));
@@ -155,6 +157,27 @@ pub fn build(app: &adw::Application, hub: Rc<Hub>) {
     toolbar.add_top_bar(&header);
     toolbar.set_content(Some(&stack));
 
+    // A second way to navigate: a bar at the top with big touch-friendly buttons.
+    // Settings > "Menu position" chooses between this and the side bar.
+    let top_buttons: Rc<RefCell<Vec<(String, gtk::ToggleButton)>>> = Rc::new(RefCell::new(Vec::new()));
+    let top_row = gtk::Box::builder().spacing(6).margin_top(6).margin_bottom(6).margin_start(8).margin_end(8).build();
+    let mut leader: Option<gtk::ToggleButton> = None;
+    for (id, label, icon) in MENU.iter().chain(GENERAL.iter()) {
+        let content = gtk::Box::builder().spacing(8).build();
+        content.append(&icons::image(icon, 20, "#2e9e62"));
+        content.append(&gtk::Label::new(Some(label)));
+        let button = gtk::ToggleButton::builder().child(&content).css_classes(vec!["flat".to_string(), "top-nav-button".to_string()]).build();
+        if let Some(first) = &leader {
+            button.set_group(Some(first));
+        } else {
+            leader = Some(button.clone());
+        }
+        top_row.append(&button);
+        top_buttons.borrow_mut().push((id.to_string(), button));
+    }
+    let top_scroller = gtk::ScrolledWindow::builder().child(&top_row).hscrollbar_policy(gtk::PolicyType::Automatic).vscrollbar_policy(gtk::PolicyType::Never).visible(false).build();
+    toolbar.add_top_bar(&top_scroller);
+
     let split = adw::OverlaySplitView::builder()
         .sidebar(&sidebar)
         .content(&toolbar)
@@ -169,10 +192,20 @@ pub fn build(app: &adw::Application, hub: Rc<Hub>) {
     breakpoint.add_setter(&split, "collapsed", &true.to_value());
     window.add_breakpoint(breakpoint);
     split.bind_property("show-sidebar", &toggle, "active").bidirectional().sync_create().build();
-    split.bind_property("collapsed", &toggle, "visible").sync_create().build();
+    let top_mode = Rc::new(Cell::new(false));
+    let update_toggle = {
+        let (split, toggle, top_mode) = (split.clone(), toggle.clone(), top_mode.clone());
+        move || toggle.set_visible(split.is_collapsed() && !top_mode.get())
+    };
+    update_toggle();
+    split.connect_collapsed_notify({
+        let update_toggle = update_toggle.clone();
+        move |_| update_toggle()
+    });
 
     // ---------------- Navigation ----------------
     let busy = Rc::new(Cell::new(false)); // stops select -> goto -> select loops
+    let top_buttons_for_goto = top_buttons.clone();
     let real_goto: Rc<dyn Fn(&str)> = {
         let (stack, rows, title, split, add_button, busy) = (stack.clone(), rows.clone(), title.clone(), split.clone(), add_button.clone(), busy.clone());
         Rc::new(move |id: &str| {
@@ -190,6 +223,11 @@ pub fn build(app: &adw::Application, hub: Rc<Hub>) {
                     if list.selected_row().as_ref() == Some(row) {
                         list.unselect_row(row);
                     }
+                }
+            }
+            for (tid, button) in top_buttons_for_goto.borrow().iter() {
+                if tid == id {
+                    button.set_active(true);
                 }
             }
             add_button.set_visible(id == "library");
@@ -210,7 +248,36 @@ pub fn build(app: &adw::Application, hub: Rc<Hub>) {
             }
         });
     }
+    // The top buttons also navigate.
+    for (id, button) in top_buttons.borrow().iter() {
+        let (goto, id) = (goto.clone(), id.clone());
+        button.connect_toggled(move |b| {
+            if b.is_active() {
+                goto(&id);
+            }
+        });
+    }
     goto(&std::env::var("MOLINA_START_TAB").unwrap_or_else(|_| "dashboard".to_string()));
+
+    // Side bar or top bar, from Settings. Applied now and whenever Settings change.
+    let apply_layout: Rc<dyn Fn()> = {
+        let (hub, sidebar, top_scroller, split, top_mode, update_toggle) = (hub.clone(), sidebar.clone(), top_scroller.clone(), split.clone(), top_mode.clone(), update_toggle.clone());
+        Rc::new(move || {
+            let top = settings::get(&hub.conn, "nav_layout").ok().flatten().as_deref() == Some("top");
+            top_mode.set(top);
+            sidebar.set_visible(!top);
+            top_scroller.set_visible(top);
+            if top {
+                split.set_show_sidebar(false);
+            }
+            update_toggle();
+        })
+    };
+    apply_layout();
+    hub.listen({
+        let apply_layout = apply_layout.clone();
+        move || apply_layout()
+    });
 
     // ---------------- Streak card and shared state ----------------
     let update_side = {

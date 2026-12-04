@@ -35,7 +35,16 @@ pub fn open() -> Result<Connection> {
     let dir = data_dir();
     // Make the folder. Ignore the error if it already exists.
     let _ = std::fs::create_dir_all(&dir);
+    // Only you can open your data folder and database.
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
+    }
     let conn = Connection::open(dir.join("molina.db"))?;
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(dir.join("molina.db"), std::fs::Permissions::from_mode(0o600));
+    }
     create_tables(&conn)?;
     Ok(conn)
 }

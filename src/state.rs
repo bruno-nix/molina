@@ -50,6 +50,10 @@ pub fn write(conn: &Connection) {
     let tmp = dir.join("state.json.tmp");
     if let Ok(text) = serde_json::to_string_pretty(&build(conn)) {
         if std::fs::write(&tmp, text).is_ok() {
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
+            }
             let _ = std::fs::rename(&tmp, &file);
         }
     }

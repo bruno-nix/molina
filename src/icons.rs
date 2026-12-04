@@ -34,6 +34,7 @@ pub const ICONS: &[(&str, &str)] = &[
     ("target", r#"<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12h.01"/>"#),
     ("shield", r#"<path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/>"#),
     ("menu", r#"<path d="M4 7h16M4 12h16M4 17h16"/>"#),
+    ("chat", r#"<path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 3.5V16.5H5A1.5 1.5 0 0 1 3.5 15V7A1.5 1.5 0 0 1 5 5.5z"/>"#),
     ("cards", r#"<rect x="3.5" y="8" width="13" height="12" rx="2.5"/><path d="M7.5 8V6.5a2 2 0 0 1 2-2H18.5a2 2 0 0 1 2 2V15a2 2 0 0 1-2 2H17"/>"#),
 ];
 
