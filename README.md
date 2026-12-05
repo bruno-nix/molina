@@ -16,7 +16,8 @@ Molina has a sidebar with these pages (in a small window the sidebar hides behin
 | Page | What you do there |
 | --- | --- |
 | **Dashboard** | Today's minutes vs your goal, streak, passed projects, a weekly chart, what is coming up, and a Start studying button |
-| **Library** | Add books, PDFs and links (choose a file, drag it in, or paste a link). **Study > Open and start** opens the book or website and starts the timer. Save screenshot or video proof |
+| **Library** | Add books, PDFs and links (choose a file, drag it in, or paste a link). **Study > Open and start** asks how to open it: **Molina's own viewer** (PDF and text files; it saves your page by itself and keeps the timer) or **another app**. Websites open in your browser. You can remember your choice. Save screenshot or video proof |
+| **Chat** | Talk to free hosted AI models (nothing runs on your laptop). Pick a category (Study, Coding, Chat, Images) and a model, attach text, PDF or image files, choose a skill, keep memory. Shows what is left today. If a model runs out, the chat **continues with the next AI** and keeps the whole conversation |
 | **Learn** | StudyFetch-style tools, free: **flashcards** with spaced repetition (SM-2), **quizzes**, **notes**, and an optional **AI helper** that runs on your own computer (Ollama) to make cards, summarize notes and answer questions. Import and export Anki or Quizlet text |
 | **Calendar** | Your plan, organised like Notion: **Week**, **Month** and **Board** (To do / Doing / Done) views. Events have a type, status and notes. Shows linked calendars, study sessions, projects and reviews. Narrow windows show coloured day cards |
 | **Practice** | **New project** gives you a small project for the language you study. Build it, then press **Review** |
@@ -38,7 +39,7 @@ Molina has a sidebar with these pages (in a small window the sidebar hides behin
 ### Fedora: run from source (easiest)
 
 ```bash
-sudo dnf install -y gcc pkgconf-pkg-config gtk4-devel libadwaita-devel git rust cargo
+sudo dnf install -y gcc pkgconf-pkg-config gtk4-devel libadwaita-devel poppler-glib-devel libsecret git rust cargo
 git clone https://github.com/bruno-nix/molina.git
 cd molina
 cargo run --release
@@ -90,6 +91,27 @@ you wrote it yourself. For that, use the VS Code extension below.
 - **Excel** (`.xlsx`): Summary, Sessions, Sources, Assignments, Weak topics, Code check.
 - **PDF**: a short readable summary with your streak, sources and topics to review.
 
+## AI providers (free, hosted, with API keys)
+
+Settings > AI providers. Paste a free key for any of: Groq, Google AI Studio (Gemini), Cerebras, OpenRouter (free models), Mistral, Hugging Face, SambaNova, Cohere. You can also add any OpenAI-compatible address (mark it Unlimited only if that is true, for example your own server).
+- Keys go in your **system keyring** (through `secret-tool`, from the `libsecret` package) or, if there is none, a private file (`~/.config/molina/secrets`, mode 600). They never go in the database, reports or `state.json`.
+- Molina counts today's use per provider and shows what is left (the provider's own numbers when it sends them, otherwise an estimate).
+- **No hosted AI is truly unlimited for free.** Free tiers have daily limits and they change. That is why Molina continues with the next AI when one runs out. Edit the order in Settings.
+- Not done yet: speech, image or video generation, music, translation, and connecting to apps like Figma. The provider list is built so they can be added.
+- Learn (cards from notes, summaries) and the viewer's "Ask AI" use the same providers.
+
+## Reading inside Molina
+
+Molina's viewer opens PDFs (and text or code files). It saves "Page 12 of 300" as you read, opens on that page next time, keeps the study timer while it is open, supports keys, buttons and touch swipes, and has **Ask AI** for the page you are on (sent only when you press it). An in-app web page viewer is not built yet.
+
+## Layout
+
+Settings > Layout and reading > **Menu position**: side bar on the left, or a bar at the top (more room for content, big touch-friendly buttons).
+
+## Security
+
+See `SECURITY.md`. In short: keys are kept in the keyring or a private file and only sent over HTTPS to the provider you choose; your data folder, database and keys are readable only by you; downloads (calendars) are limited in size and scheme; project folder names cannot escape their folder; secrets are never committed (`.gitignore`).
+
 ## Signed reports (tamper-evident)
 
 PDF, JSON and SQL exports are **signed**. Each one carries a SHA-256 fingerprint and an HMAC signature made with a secret key in `<data folder>/keys/report.key`.
@@ -103,18 +125,11 @@ Honest limit: anyone who has the key file (anyone with access to your computer) 
 ## Learn: free StudyFetch-style tools
 
 Researched: StudyFetch, Quizlet, Anki, Knowt, RemNote. Molina keeps the useful, free parts: flashcards with spaced repetition,
-quizzes, notes per source, and AI help. Cloud AI costs money, so the AI helper uses **Ollama** on your own computer instead:
-
-```bash
-curl -fsSL https://ollama.com/install.sh | sh
-ollama pull llama3.2
-```
-
-If Ollama is not installed, everything else works the same. AI can make mistakes: read the cards it makes.
+quizzes, notes per source, and AI help through the free hosted providers above (set a key in Settings first). Everything else works without any AI. AI can make mistakes: read the cards it makes.
 
 ## Not done yet
 
-- Reading PDFs and websites **inside** Molina with automatic page tracking, and tracking which page you are on in a browser. Today Molina opens the source in your own app and tracks your study time; you note where you stopped.
+- Reading websites **inside** Molina and tracking which page you are on in a browser (needs WebKitGTK or a browser extension). Websites open in your browser for now; PDFs and text files have the built-in viewer.
 - Signing in with Google or Microsoft, reading the system calendar.
 
 ## Reminders and notifications
@@ -179,7 +194,12 @@ src/reports.rs      Excel, PDF, JSON and SQL reports
 src/integrity.rs    signatures that detect edited reports
 src/cards.rs        flashcards and spaced repetition
 src/notes.rs        notes per source
-src/ai.rs           optional local AI (Ollama)
+src/ai.rs           prompts for the AI helpers
+src/aihub.rs        AI providers, usage, fallback, HTTPS calls
+src/ai_providers.rs the built-in provider list
+src/chats.rs        saved chats, skills and memory
+src/secrets.rs      where API keys are kept
+src/ui/viewer.rs    the PDF and text viewer
 src/config.rs       where the data folder is
 src/calendar.rs     events from every source
 src/ics.rs          reads .ics calendar files

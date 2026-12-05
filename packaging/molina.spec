@@ -13,10 +13,12 @@ BuildRequires:  gcc
 BuildRequires:  pkgconf-pkg-config
 BuildRequires:  gtk4-devel
 BuildRequires:  libadwaita-devel
+BuildRequires:  poppler-glib-devel
 Requires:       gtk4
 Requires:       libadwaita
 Requires:       git
-Requires:       curl
+Requires:       poppler-glib
+Requires:       libsecret
 
 %description
 Molina remembers where you stopped in each book or website, times your study
